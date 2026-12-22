@@ -10,11 +10,12 @@ export const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/
 export function reader(cache, budget) {
   mkdirSync(cache, { recursive: true })
   const state = { left: budget, used: 0, failed: 0, skipped: 0 }
+  const broken = new Set() // indirizzi che non rispondono: non si ritentano nella stessa esecuzione
   async function read(path, days) {
     const file = join(cache, `${slug(path)}.json`)
     const old = existsSync(file)
     if (old && Date.now() - statSync(file).mtimeMs < days * 86_400_000) return JSON.parse(readFileSync(file, 'utf8'))
-    if (state.left <= 0 || state.failed > 8) {
+    if (broken.has(path) || state.left <= 0 || state.failed > 20) {
       if (!old) state.skipped++
       return old ? JSON.parse(readFileSync(file, 'utf8')) : null
     }
@@ -27,6 +28,7 @@ export function reader(cache, budget) {
       return data
     } catch (e) {
       state.failed++
+      broken.add(path)
       console.warn(`⚠ Format Library ${path}: ${e.message}`)
       await sleep(3000)
       return old ? JSON.parse(readFileSync(file, 'utf8')) : null

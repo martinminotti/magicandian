@@ -3,7 +3,7 @@ import { NO_PRICE, type Card } from '../domain/types'
 import { rarityLabel } from '../domain/variants'
 import { basePrice, cardmarketUrl, dataFile, type PriceFile } from './files'
 
-type RawPrint = [number, string, [number, number, 1?][]]
+type RawPrint = [number, string, [number, number, 1?][], string?]
 type RawCard = [number, string, string | 0, number, number, string | 0, number, number, number, number, string | 0, number, RawPrint[], number]
 interface RawCatalog {
   sets: { n: string; d: string }[]
@@ -78,7 +78,7 @@ function build(raw: RawCatalog, prices: PriceFile): YgoCatalog {
       kid, archetype: archetype >= 0 ? raw.archetypes[archetype] : undefined, debut: debut || undefined, points: points || undefined,
       stats: monster ? `${/Link/.test(kind) ? 'Link' : /Xyz/.test(kind) ? 'Rango' : 'Livello'} ${level} · ATK ${atk < 0 ? '?' : atk}${/Link/.test(kind) ? '' : ` / DEF ${def < 0 ? '?' : def}`}` : undefined,
     }
-    for (const [si, code, versions] of prints) {
+    for (const [si, code, versions, also] of prints) {
       const s = raw.sets[si]
       let id = `ygo:${kid}@${code}`
       // Le ristampe commemorative riusano lo stesso codice: si distinguono dall'anno.
@@ -88,7 +88,7 @@ function build(raw: RawCatalog, prices: PriceFile): YgoCatalog {
       const variants = versions.map(([r, cm, guess]) => ({ code: raw.rarities[r], label: rarityLabel(raw.rarities[r]), cm, price: cm ? basePrice(prices.p[cm]) : NO_PRICE, ...(guess ? { guess: true } : {}) }))
       const cm = variants.find((v) => v.cm)?.cm
       mine.push({
-        ...base, id, set: s.n, setName: s.n, num: code, rarity: variants[variants.length - 1].code, released: s.d || (debut || ''), variants,
+        ...base, id, set: s.n, setName: s.n, num: code, codes: also, rarity: variants[variants.length - 1].code, released: s.d || (debut || ''), variants,
         url: cm ? cardmarketUrl('ygo', cm) : `https://www.cardmarket.com/it/YuGiOh/Products/Search?searchString=${encodeURIComponent(name)}`,
       })
       const prefix = code.split('-')[0]

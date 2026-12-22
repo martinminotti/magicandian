@@ -36,11 +36,15 @@ jobs:
         with:
           path: |
             .cache/fl
-            .cache/bans
             .cache/ygo
             .cache/ygo-img
           key: fonti-${{ github.run_id }}
           restore-keys: fonti-
+      - uses: actions/cache/restore@v4
+        with:
+          path: .cache/bans
+          key: bandi-${{ github.run_id }}
+          restore-keys: bandi-
       - name: Scarica prezzi, cataloghi, buste e mazzi
         run: npm run data
         env:
@@ -53,10 +57,13 @@ jobs:
         with:
           path: |
             .cache/fl
-            .cache/bans
             .cache/ygo
             .cache/ygo-img
           key: fonti-${{ github.run_id }}
+      - uses: actions/cache/save@v4
+        with:
+          path: .cache/bans
+          key: bandi-${{ github.run_id }}
       - run: npm run build
       - name: GitHub Pages è attivo?
         id: pages

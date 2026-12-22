@@ -70,6 +70,7 @@ export interface Card {
   debut?: string // prima uscita in Occidente
   points?: number // costo nel formato Genesys
   stats?: string
+  codes?: string // codici delle altre regioni, solo per la ricerca
 }
 
 export interface Entry {

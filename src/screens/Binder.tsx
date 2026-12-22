@@ -158,7 +158,7 @@ export function useCardSearch(game: Game, text: string) {
   return useAsync(async (): Promise<{ cards: Card[]; total: number }> => {
     if (q.length < 2) return { cards: [], total: 0 }
     if (game === 'mtg') return search(`${q} game:paper`, 1, { unique: 'prints', order: 'released' })
-    const cards = (game === 'ygo' ? await loadYgo() : await loadPokemon()).cards.filter((c) => matchesText(`${c.name} ${c.alt} ${c.setName} ${c.num} ${c.artist}`, q))
+    const cards = (game === 'ygo' ? await loadYgo() : await loadPokemon()).cards.filter((c) => matchesText(`${c.name} ${c.alt} ${c.setName} ${c.num} ${c.codes ?? ''} ${c.artist}`, q))
     return { cards, total: cards.length }
   }, [game, q], true)
 }

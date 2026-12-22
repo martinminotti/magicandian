@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildYgo, matchExpansions, matchPrint, norm } from '../scripts/data/ygo.mjs'
+import { buildYgo, matchExpansions, matchPrint, mergeRegions, norm } from '../scripts/data/ygo.mjs'
 import { compactBanlist, compactSummary, parseYdk } from '../scripts/data/formatlibrary.mjs'
 
 describe('pipeline Yu-Gi-Oh', () => {
@@ -17,6 +17,10 @@ describe('pipeline Yu-Gi-Oh', () => {
     expect(matchPrint(['Ultra Rare'], [7], price)).toEqual([['Ultra Rare', 7, 0]])
     expect(matchPrint(['Secret Rare', 'Common', 'Super Rare'], [1, 2, 3], price)).toEqual([['Common', 2, 1], ['Super Rare', 3, 1], ['Secret Rare', 1, 1]])
     expect(matchPrint(['Rare', 'Ultra Rare'], [2], price)).toEqual([['Rare', 2, 1], ['Ultra Rare', 0, 1]])
+  })
+  it('unisce i codici delle regioni', () => {
+    const p = (code: string, set = 0) => ({ set, code, r: new Set(['Rare']) })
+    expect(mergeRegions([p('LOB-001'), p('LOB-E001'), p('LOB-EN001'), p('SDK-001', 1), p('ABC-EN001', 2), p('ABC-EN101', 2)]).map((x: { code: string; also: string[] }) => [x.code, x.also.join()])).toEqual([['LOB-EN001', 'LOB-001,LOB-E001'], ['SDK-001', ''], ['ABC-EN001', ''], ['ABC-EN101', '']])
   })
   it('costruisce il catalogo', () => {
     const raw = [{ id: 10, name: 'Pot of Greed', frameType: 'spell', race: 'Normal', card_images: [{ id: 10 }, { id: 11 }], card_sets: [{ set_name: 'S', set_code: 'S-EN001', set_rarity: 'Rare' }], misc_info: [{ tcg_date: '2002-03-08' }] }]

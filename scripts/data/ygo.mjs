@@ -80,6 +80,27 @@ export function matchPrint(rarities, products, priceOf) {
   return sorted.map((r, i) => [r, byPrice[Math.round((i * (byPrice.length - 1)) / (sorted.length - 1))], 1])
 }
 
+/** 0 inglese moderno, 1 vecchia stampa americana, 2 vecchia stampa europea, 3 altro. */
+const region = (code) => {
+  const n = code.split('-').pop()
+  return /^EN/.test(n) ? 0 : /^\d/.test(n) ? 1 : /^E\d/.test(n) ? 2 : 3
+}
+/**
+ * I set vecchi elencano la stessa carta con i codici di ogni regione (LOB-001, LOB-E001, LOB-EN001).
+ * Per il prezzo e per completare il set è una carta sola: resta un codice, gli altri servono alla ricerca.
+ */
+export function mergeRegions(prints) {
+  const bySet = new Map()
+  for (const p of prints) bySet.has(p.set) ? bySet.get(p.set).push(p) : bySet.set(p.set, [p])
+  return [...bySet.values()].flatMap((l) => {
+    const best = Math.min(...l.map((p) => region(p.code)))
+    if (best === 3) return l
+    const keep = l.filter((p) => region(p.code) === best).map((p) => ({ ...p, also: [] }))
+    for (const p of l.filter((p) => region(p.code) !== best)) region(p.code) === 3 ? keep.push(p) : keep[0].also.push(p.code)
+    return keep
+  })
+}
+
 const EXTRA = /fusion|synchro|xyz|link/
 
 export function buildYgo(raw, italian, setDates, singles, guide) {
@@ -138,8 +159,7 @@ export function buildYgo(raw, italian, setDates, singles, guide) {
       c.archetype ? archetypes.of(c.archetype) : -1,
       misc.tcg_date ?? 0,
       misc.genesys_points ?? 0,
-      [...prints].map(([k, r]) => {
-        const [si, code] = [Number(k.slice(0, k.indexOf('|'))), k.slice(k.indexOf('|') + 1)]
+      mergeRegions([...prints].map(([k, r]) => ({ set: Number(k.slice(0, k.indexOf('|'))), code: k.slice(k.indexOf('|') + 1), r }))).map(({ set: si, code, r, also }) => {
         const found = products.get(`${match.get(setList[si].n)}#${norm(c.name)}`) ?? []
         return [
           si,
@@ -149,6 +169,7 @@ export function buildYgo(raw, italian, setDates, singles, guide) {
             if (cm && priceOf(cm)) priced++
             return guess ? [rarities.of(rar), cm, 1] : [rarities.of(rar), cm]
           }),
+          ...(also?.length ? [also.join(' ')] : []),
         ]
       }),
       Math.round((Number(c.card_prices?.[0]?.cardmarket_price) || 0) * 100),
