@@ -22,6 +22,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     outputs:
       pages: ${{ steps.pages.outputs.on }}
     steps:
@@ -31,7 +32,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - name: Riprende ciò che è già stato scaricato
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             .cache/fl
@@ -45,6 +46,15 @@ jobs:
           TOPDECK_API_KEY: ${{ secrets.TOPDECK_API_KEY }}
           FL_BUDGET: ${{ inputs.richieste || (github.event_name == 'schedule' && '400' || '60') }}
           IMG_BUDGET: ${{ inputs.immagini || (github.event_name == 'schedule' && '4000' || '400') }}
+      - name: Conserva ciò che è stato scaricato
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            .cache/fl
+            .cache/ygo
+            .cache/ygo-img
+          key: fonti-${{ github.run_id }}
       - run: npm run build
       - name: GitHub Pages è attivo?
         id: pages

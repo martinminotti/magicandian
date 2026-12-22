@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
-// @ts-expect-error moduli della pipeline senza tipi
 import { buildYgo, matchExpansions, matchPrint, norm } from '../scripts/data/ygo.mjs'
-// @ts-expect-error moduli della pipeline senza tipi
 import { compactBanlist, compactSummary, parseYdk } from '../scripts/data/formatlibrary.mjs'
 
 describe('pipeline Yu-Gi-Oh', () => {
