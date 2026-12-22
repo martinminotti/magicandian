@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildYgo, matchExpansions, matchPrint, mergeRegions, norm } from '../scripts/data/ygo.mjs'
+import { buildYgo, debutOf, matchExpansions, matchPrint, mergeRegions, norm } from '../scripts/data/ygo.mjs'
 import { compactBanlist, compactSummary, parseYdk } from '../scripts/data/formatlibrary.mjs'
 
 describe('pipeline Yu-Gi-Oh', () => {
@@ -17,6 +17,11 @@ describe('pipeline Yu-Gi-Oh', () => {
     expect(matchPrint(['Ultra Rare'], [7], price)).toEqual([['Ultra Rare', 7, 0]])
     expect(matchPrint(['Secret Rare', 'Common', 'Super Rare'], [1, 2, 3], price)).toEqual([['Common', 2, 1], ['Super Rare', 3, 1], ['Secret Rare', 1, 1]])
     expect(matchPrint(['Rare', 'Ultra Rare'], [2], price)).toEqual([['Rare', 2, 1], ['Ultra Rare', 0, 1]])
+  })
+  it('prima uscita: vince il set più vecchio, non le promo', () => {
+    const d = new Map([['IOC', '2004-03-01'], ['Shonen Jump Promos', '2003-01-01']])
+    const c = (...n: string[]) => ({ card_sets: n.map((set_name) => ({ set_name })) })
+    expect([debutOf(c('IOC'), '2005-10-20', d), debutOf(c('Shonen Jump Promos'), '2010-01-01', d), debutOf(c('Shonen Jump Promos'), undefined, d), debutOf(c(), undefined, d)]).toEqual(['2004-03-01', '2010-01-01', '2003-01-01', 0])
   })
   it('unisce i codici delle regioni', () => {
     const p = (code: string, set = 0) => ({ set, code, r: new Set(['Rare']) })

@@ -39,7 +39,7 @@ export function YgoFormats({ view: raw }: { view: string }) {
         <FormatPicker value={format} onChange={setFormat} />
         <Segmented label="Cosa vedere" value={view} onChange={(v) => go(`/competitivo/ygo/${v}`, { replace: true })} options={[{ id: 'archetipi', label: 'Archetipi' }, { id: 'mazzi', label: 'Mazzi top' }, { id: 'banlist', label: 'Banned list' }]} />
       </div>
-      <div style={{ marginTop: '1.25rem' }}>{view === 'banlist' ? <Bans key={format} format={format} /> : <Meta key={format} format={format} view={view} />}</div>
+      <div style={{ marginTop: '1.25rem' }}>{view === 'banlist' ? <Bans key={format} format={format} /> : <Meta key={format} format={format} view={view} onFormat={setFormat} />}</div>
       <Credit />
     </>
   )
@@ -55,11 +55,13 @@ function coverOf(t: Archetype, cat: YgoCatalog): Card | undefined {
   return pool.map((c, i) => ({ c, s: score(c) * 100 - i })).sort((a, b) => b.s - a.s)[0]?.c
 }
 
-function Meta({ format, view }: { format: string; view: View }) {
+function Meta({ format, view, onFormat }: { format: string; view: View; onFormat: (id: string) => void }) {
   const r = useAsync(async () => {
     const [meta, cat] = await Promise.all([loadFormatMeta(format), loadYgo()])
     const total = meta.types.reduce((n, t) => n + t.k, 0)
-    return { meta, cat, total, covers: new Map(meta.types.map((t) => [t.n, coverOf(t, cat)])) }
+    const { formats } = await loadFormats()
+    const latest = [...formats].filter((f) => f.k > 0 && f.d).sort((a, b) => b.d.localeCompare(a.d))[0]
+    return { latest, current: !formats.find((f) => f.s === format)?.d, meta, cat, total, covers: new Map(meta.types.map((t) => [t.n, coverOf(t, cat)])) }
   }, [format])
   const [q, setQ] = useState('')
   const [open, setOpen] = useState<{ d: TopDeck; t: string } | null>(null)
@@ -67,6 +69,8 @@ function Meta({ format, view }: { format: string; view: View }) {
   if (r.error) return <Failed error={r.error} retry={r.retry} />
   if (!r.data) return <TileSkeletons />
   const { meta, total, covers } = r.data
+  const { latest, current } = r.data
+  if (!meta.types.length && current && latest) return <Empty title="Il formato attuale è diviso per periodo" action={<button className="btn primary" onClick={() => onFormat(latest.s)}>Apri {latest.n}</button>}>Format Library raccoglie i tornei recenti sotto il nome del mazzo o del set che ha segnato quei mesi. Il più recente con mazzi piazzati è {latest.n}.</Empty>
   if (!meta.types.length) return <Empty title="Nessun torneo registrato">Format Library non ha ancora mazzi piazzati per questo formato. La banned list c'è comunque.</Empty>
   if (view === 'mazzi') {
     const decks = meta.types.flatMap((t) => t.decks.map((d) => ({ d, t: t.n }))).sort((a, b) => b.d.d.localeCompare(a.d.d) || a.d.p - b.d.p)
@@ -93,7 +97,7 @@ function Meta({ format, view }: { format: string; view: View }) {
   return (
     <div className="stack">
       {meta.types.length > 8 && <SearchField value={q} onChange={setQ} placeholder="Cerca un archetipo" />}
-      <p className="small muted">Ordinati per piazzamenti, su {int(total)} mazzi arrivati in fondo a un torneo.</p>
+      <p className="small muted">Quante volte compaiono tra i {int(total)} migliori piazzamenti raccolti.</p>
       <div className="grid">
         {list.map((t) => {
           const c = covers.get(t.n)
@@ -208,13 +212,14 @@ function DeckSheet({ open, onClose, state, format, name }: { open: boolean; onCl
     if (!state) return null
     const [cat, rules] = await Promise.all([loadYgo(), loadRules(format)])
     const [m, e, s] = state.d.y
-    return { rules, lines: ygoLines(cat, [['main', tally(m)], ['extra', tally(e)], ['side', tally(s)]]) }
+    return { rules, lost: [...m, ...e, ...s].filter((id) => !cat.byKid.has(cat.resolve(id))).length, lines: ygoLines(cat, [['main', tally(m)], ['extra', tally(e)], ['side', tally(s)]]) }
   }, [state?.d.id, format])
   return (
     <Sheet open={open} onClose={onClose} title={state ? `${state.t}, ${place(state.d.p).toLowerCase()}` : ''} wide>
       {state && (
         <div className="stack">
           <p className="small muted">{[state.d.e, when(state.d.d)].filter(Boolean).join(', ')}. <a href={`https://formatlibrary.com/decks/${state.d.id}`} target="_blank" rel="noreferrer">Vedi l'originale</a></p>
+          {!!r.data?.lost && <p className="note">{r.data.lost === 1 ? 'Una carta non è riconosciuta' : `${r.data.lost} carte non sono riconosciute`} dal catalogo e qui non {r.data.lost === 1 ? 'compare' : 'compaiono'}: guarda la lista originale.</p>}
           {r.data ? <DeckView lines={r.data.lines} rules={r.data.rules} format={format} name={`${state.t} ${name}`} /> : <TileSkeletons n={9} />}
         </div>
       )}

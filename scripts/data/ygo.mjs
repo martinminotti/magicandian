@@ -103,6 +103,15 @@ export function mergeRegions(prints) {
 
 const EXTRA = /fusion|synchro|xyz|link/
 
+/**
+ * Prima uscita in Occidente. Il catalogo a volte non la riporta o segna una ristampa: vale il set più vecchio.
+ * Le serie promozionali non contano, perché durano anni e portano la data della prima carta.
+ */
+export function debutOf(card, date, dates) {
+  const sets = (card.card_sets ?? []).filter((p) => !/promo|tournament|championship|jump|prize|judge|league|day/i.test(p.set_name)).map((p) => dates.get(p.set_name)).filter(Boolean)
+  return [date, ...sets].filter(Boolean).sort()[0] ?? (card.card_sets ?? []).map((p) => dates.get(p.set_name)).filter(Boolean).sort()[0] ?? 0
+}
+
 export function buildYgo(raw, italian, setDates, singles, guide) {
   const it = new Map(italian.map((c) => [c.id, c.name]))
   const dates = new Map(setDates.map((s) => [s.set_name, s.tcg_date ?? '']))
@@ -157,7 +166,7 @@ export function buildYgo(raw, italian, setDates, singles, guide) {
       c.atk ?? -1,
       c.def ?? -1,
       c.archetype ? archetypes.of(c.archetype) : -1,
-      misc.tcg_date ?? 0,
+      debutOf(c, misc.tcg_date, dates),
       misc.genesys_points ?? 0,
       mergeRegions([...prints].map(([k, r]) => ({ set: Number(k.slice(0, k.indexOf('|'))), code: k.slice(k.indexOf('|') + 1), r }))).map(({ set: si, code, r, also }) => {
         const found = products.get(`${match.get(setList[si].n)}#${norm(c.name)}`) ?? []
