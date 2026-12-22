@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { change, odds, parseEur } from '../src/domain/money'
 import { mtgQuery, pkmMatches, progress } from '../src/domain/filters'
 import { EMPTY_MTG, EMPTY_PKM, NO_PRICE, type Card, type Entry } from '../src/domain/types'
@@ -6,6 +6,8 @@ import { edhrecSlug, estimateBracket } from '../src/domain/bracket'
 import { chanceIn, expectedPerPack, histogram, opener, quantile, seeded, simulate, type PackModel } from '../src/domain/simulator'
 import { pokemonPack, RATES } from '../src/domain/pullrates'
 import { parseCsv, parseMagicImport, toCsv } from '../src/domain/exchange'
+import relay from '../relay/worker.js'
+import { collector } from '../src/domain/tournaments'
 import { variantLabel } from '../src/domain/variants'
 
 const card = (o: Partial<Card> = {}): Card => ({
@@ -135,4 +137,30 @@ describe('importazione', () => {
     expect(parseCsv(csv)[0]).toMatchObject({ name: 'Charizard', notes: 'a, "b"', 'market price': '5.00' })
   })
   it('etichette delle versioni', () => expect(variantLabel('R.pokeball')).toBe('Reverse Poké Ball'))
+})
+
+describe('tornei', () => {
+  const deck = (names: string[]) => ({ Commanders: { Krenko: { count: 1 } }, Mainboard: Object.fromEntries(names.map((n) => [n, { count: 1 }])) })
+  it('tiene i piazzati, stima il bracket e ordina', () => {
+    const c = collector(['A', 'B', 'C', 'D'])
+    c.add([{ TID: 'x', tournamentName: 'Casual', startDate: 1, standings: [{ deckObj: deck(['A']) }, { deckObj: deck(['A', 'B', 'C', 'D']) }, { decklist: '~~Commanders~~\n1 Krenko\n~~Mainboard~~\n4 Mountain\n1 Z', leader: 'Krenko' }, {}, { deckObj: deck([]) }] }], false)
+    c.add([{ TID: 'y', tournamentName: 'cEDH', startDate: 2, standings: [{ deckObj: deck([]) }] }], true)
+    const { decks, names, tournaments } = c.done()
+    expect(tournaments).toBe(2)
+    expect(decks.Krenko.map((d) => [d.b, d.p])).toEqual([[5, 1], [4, 2], [3, 1], [2, 3]])
+    const last = decks.Krenko[3].c
+    expect(last.map((x) => (Array.isArray(x) ? [names[x[0]], x[1]] : names[x]))).toEqual([['Mountain', 4], 'Z'])
+  })
+  it('il ponte inoltra solo dalle origini ammesse', async () => {
+    const seen: [string, RequestInit][] = []
+    vi.stubGlobal('fetch', async (u: string, i: RequestInit) => (seen.push([u, i]), new Response('[]', { status: 200 })))
+    const call = (origin: string, method = 'POST') => relay.fetch(new Request('https://r.dev/', { method, headers: { Origin: origin, Authorization: 'k' }, ...(method === 'POST' ? { body: '{}' } : {}) }), {})
+    expect((await call('https://altro.it')).status).toBe(403)
+    expect(seen).toHaveLength(0)
+    expect((await call('https://martinminotti.github.io', 'OPTIONS')).status).toBe(204)
+    const ok = await call('https://martinminotti.github.io')
+    expect([ok.status, ok.headers.get('Access-Control-Allow-Origin'), seen[0][0]]).toEqual([200, 'https://martinminotti.github.io', 'https://topdeck.gg/api/v2/tournaments'])
+    expect((seen[0][1].headers as Record<string, string>).Authorization).toBe('k')
+    vi.unstubAllGlobals()
+  })
 })

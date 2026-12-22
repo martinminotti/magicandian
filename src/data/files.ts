@@ -1,3 +1,4 @@
+import type { TourneyData } from '../domain/tournaments'
 import { NO_PRICE, type Price } from '../domain/types'
 
 /** File generati ogni notte dalla pipeline (scripts/data). Il service worker li tiene per l'uso offline. */
@@ -78,15 +79,4 @@ export interface BoosterFile {
 }
 export const loadBooster = (code: string) => dataFile<BoosterFile>(`boosters/${code}.json`)
 
-export interface TourneyDeck {
-  t: string
-  id: string
-  d: number
-  n: number
-  p: number
-  r: [number, number, number]
-  b: number
-  g: number
-  c: (number | [number, number])[]
-}
-export const loadDecks = () => dataFile<{ tournaments: number; names: string[]; decks: Record<string, TourneyDeck[]> }>('decks.json')
+export const loadDecks = () => dataFile<TourneyData>('decks.json')

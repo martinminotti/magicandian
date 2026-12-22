@@ -10,13 +10,18 @@ Prezzi, collezione, aperture simulate e mazzi Commander, per Magic e Pokémon. U
 - **Apertura.** Migliaia di aperture simulate con le frequenze reali: valore atteso, quante volte si rientra della spesa, probabilità di ogni carta. E le buste si possono aprire a mano.
 - **Commander.** Le carte più giocate con ogni comandante, per bracket, il mazzo medio con il costo di ciò che manca, i mazzi piazzati ai tornei.
 
-## Metterla online
+## Online
 
-1. **Settings → Pages → Source: GitHub Actions.**
-2. **Actions → Dati e pubblicazione → Run workflow.** Da lì in poi si aggiorna da sola ogni notte.
-3. Facoltativo, per i mazzi vincenti: crea una chiave gratuita su [topdeck.gg/developers](https://topdeck.gg/developers) e salvala in **Settings → Secrets and variables → Actions** come `TOPDECK_API_KEY`.
+**https://martinminotti.github.io/magicandian/** Si aggiorna da sola ogni notte e a ogni modifica su `main`. Su iPhone: Condividi → Aggiungi alla schermata Home.
 
-L'indirizzo sarà `https://martinminotti.github.io/magicandian/`. Su iPhone: Condividi → Aggiungi alla schermata Home.
+### Mazzi vincenti
+
+Servono i dati di [TopDeck.gg](https://topdeck.gg), con una chiave gratuita da [topdeck.gg/developers](https://topdeck.gg/developers). Due modi:
+
+- **Nel repository** (consigliato): Settings → Secrets and variables → Actions, nome `TOPDECK_API_KEY`. Sei mesi di tornei, pronti per ogni dispositivo.
+- **Nell'app**: Impostazioni → Chiavi API. La chiave resta sul dispositivo e scarica i tornei più recenti. TopDeck non accetta richieste dirette dai browser, quindi serve il ponte in [`relay/`](relay), un Cloudflare Worker che inoltra la sola chiamata necessaria:
+
+  [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/martinminotti/magicandian/tree/main/relay)
 
 ## Sviluppo
 

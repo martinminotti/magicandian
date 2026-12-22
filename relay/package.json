@@ -1,0 +1,1 @@
+{ "name": "magicandian-relay", "private": true, "scripts": { "deploy": "wrangler deploy" }, "devDependencies": { "wrangler": "^4" } }

@@ -111,6 +111,13 @@ await check('raccolta magic per soggetto', async () => {
   await page.locator('.sheet .felt img').first().waitFor({ timeout: 20_000 })
   return page.locator('.sheet .felt').innerText().then((t) => t.split('\n')[0])
 })
+await check('chiave topdeck', async () => {
+  await go('/impostazioni')
+  await page.getByLabel('Chiave TopDeck.gg').fill('chiave-di-prova')
+  await page.getByRole('button', { name: 'Verifica e salva' }).click()
+  await page.getByRole('alert').waitFor({ timeout: 20_000 })
+  return page.getByRole('alert').innerText()
+})
 await check('ogni set simulabile', async () => {
   const cat = J('pokemon.json')
   const src = readFileSync('src/domain/pullrates.ts', 'utf8')

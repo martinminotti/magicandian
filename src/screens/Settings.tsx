@@ -11,6 +11,7 @@ import { int } from '../domain/money'
 import { LANGUAGE_LABEL, LANGUAGES } from '../domain/types'
 import { setSettings, useSettings } from '../ui/hooks'
 import { Segmented, Sheet, useToast } from '../ui/kit'
+import { ApiKeys } from './ApiKeys'
 
 function save(name: string, text: string, type: string) {
   const url = URL.createObjectURL(new Blob([text], { type }))
@@ -109,6 +110,7 @@ export function SettingsScreen() {
             <select value={s.lang} onChange={(e) => setSettings({ lang: e.target.value })}>{LANGUAGES.map((l) => <option key={l} value={l}>{LANGUAGE_LABEL[l]}</option>)}</select>
           </label>
         </section>
+        <ApiKeys />
         <section className="stack">
           <h2 className="ct" style={{ margin: 0 }}>Importa</h2>
           <p className="muted small">CSV di ManaBox, Moxfield, Archidekt o Dragon Shield, un elenco come “2 Sol Ring (CMM) 396”, oppure un backup di Magicandian. Le carte si sommano a quelle che hai.</p>

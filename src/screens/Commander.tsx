@@ -5,7 +5,9 @@ import { useMemo, useState } from 'react'
 import { useLocation } from 'wouter'
 import { db } from '../data/db'
 import { averageDeck, commanderPage, type RecCard } from '../data/edhrec'
-import { loadDecks, loadMeta, type TourneyDeck } from '../data/files'
+import { loadMeta } from '../data/files'
+import { loadWins, useTopdeck } from '../data/topdeck'
+import type { TourneyDeck } from '../domain/tournaments'
 import { byName, collection, type Identifier } from '../data/scryfall'
 import { BRACKETS, edhrecSlug } from '../domain/bracket'
 import { bestPrice } from '../domain/filters'
@@ -223,22 +225,36 @@ const face = (n: string) => n.split(' // ')[0]
 const place = (n: number) => (n === 1 ? 'Vincitore' : `${n}° posto`)
 
 function Wins({ name, bracket }: { name: string; bracket: number }) {
-  const data = useAsync(loadDecks, [])
-  const meta = useAsync(loadMeta, [])
+  const config = useTopdeck()
+  const [, go] = useLocation()
+  const [share, setShare] = useState(0)
+  const wins = useAsync(() => loadWins(setShare), [config])
+  const data = wins.data?.data
   const [open, setOpen] = useState<TourneyDeck | null>(null)
   const [shown, setShown] = useState(false)
   const list = useMemo(() => {
-    const all = Object.entries(data.data?.decks ?? {}).filter(([k]) => k.split(' / ').some((n) => face(n) === face(name)))
+    const all = Object.entries(data?.decks ?? {}).filter(([k]) => k.split(' / ').some((n) => face(n) === face(name)))
     return all.flatMap(([k, l]) => l.map((d) => ({ d, k }))).sort((a, b) => b.d.b - a.d.b || a.d.p - b.d.p || b.d.n - a.d.n)
-  }, [data.data, name])
-  if (data.error) return <Failed error={data.error} retry={data.retry} />
-  if (!data.data || !meta.data) return <div className="skeleton" style={{ height: '12rem' }} />
+  }, [data, name])
+  if (wins.error) return <Failed error={wins.error} retry={wins.retry} />
+  if (!wins.data || !data)
+    return (
+      <div className="panel stack">
+        <span className="muted">{config.key ? 'Scarico gli ultimi tornei. Solo la prima volta del giorno può volerci un po’.' : 'Cerco i tornei…'}</span>
+        <span className="progress"><i style={{ width: `${Math.max(5, share * 100)}%` }} /></span>
+      </div>
+    )
   const shownList = bracket ? list.filter((x) => x.d.b === bracket) : list
   const link = <a className="btn" href={`https://edhtop16.com/commander/${encodeURIComponent(name)}`} target="_blank" rel="noreferrer"><ExternalLink /> Tornei su EDHTop16</a>
-  if (!meta.data.winningDecks) return <Empty title="Tornei non ancora collegati" action={link}>I risultati arrivano da TopDeck.gg e richiedono una chiave gratuita da aggiungere al repository. Nel frattempo trovi i piazzamenti su EDHTop16.</Empty>
-  if (!shownList.length) return <Empty title={bracket && list.length ? `Nessun piazzamento in bracket ${bracket}` : 'Nessun piazzamento negli ultimi sei mesi'} action={link}>{bracket && list.length ? `Ce ne sono ${list.length} in altri bracket.` : 'Questo Commander non è arrivato in fondo a un torneo registrato.'}</Empty>
+  if (wins.data.source === 'none')
+    return (
+      <Empty title="Accendi i mazzi vincenti" action={<><button className="btn primary" onClick={() => go('/impostazioni')}>Aggiungi la chiave</button>{link}</>}>
+        I risultati arrivano da TopDeck.gg con una chiave gratuita, da incollare nelle impostazioni. Nel frattempo trovi i piazzamenti su EDHTop16.
+      </Empty>
+    )
+  if (!shownList.length) return <Empty title={bracket && list.length ? `Nessun piazzamento in bracket ${bracket}` : wins.data.source === 'nightly' ? 'Nessun piazzamento negli ultimi sei mesi' : 'Nessun piazzamento nei tornei recenti'} action={link}>{bracket && list.length ? `Ce ne sono ${list.length} in altri bracket.` : 'Questo Commander non è arrivato in fondo a un torneo registrato.'}</Empty>
   let group = -1
-  const names = data.data.names
+  const names = data.names
   return (
     <>
       <div className="list">
