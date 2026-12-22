@@ -18,9 +18,9 @@ const tint = (c: Card) => (c.game === 'pkm' ? typeInfo(c.types[0])?.color : c.co
 /** Immagine con riserve: se nessuna fonte risponde resta una carta leggibile, mai un riquadro vuoto. */
 export const CardImage = memo(function CardImage({ card, large, eager }: { card: Card; large?: boolean; eager?: boolean }) {
   const list = large ? [...card.large, ...card.images] : card.images
-  const [i, set] = useState(0)
-  const [ok, setOk] = useState(false)
-  useEffect(() => (set(0), setOk(false)), [card.id])
+  const [{ id, i, ok }, set] = useState({ id: card.id, i: 0, ok: false })
+  // Si riparte durante il render, non dopo: un'immagine già in cache è pronta prima degli effetti.
+  if (id !== card.id) set({ id: card.id, i: 0, ok: false })
   return (
     <span className="card-img">
       {!ok && (
@@ -35,7 +35,7 @@ export const CardImage = memo(function CardImage({ card, large, eager }: { card:
           )}
         </span>
       )}
-      {list[i] && <img key={list[i]} src={list[i]} className={ok ? 'in' : ''} alt={card.name} loading={eager ? 'eager' : 'lazy'} decoding="async" onLoad={() => setOk(true)} onError={() => (setOk(false), set(i + 1))} />}
+      {list[i] && <img key={list[i]} src={list[i]} className={ok ? 'in' : ''} alt={card.name} loading={eager ? 'eager' : 'lazy'} decoding="async" onLoad={() => set({ id, i, ok: true })} onError={() => set({ id, i: i + 1, ok: false })} />}
     </span>
   )
 })
@@ -73,6 +73,11 @@ export const useOpenCard = () => useContext(Ctx)
 export function CardSheetProvider({ children }: { children: ReactNode }) {
   const [state, set] = useState<{ card: Card; finish?: string } | null>(null)
   const [open, setOpen] = useState(false)
+  useEffect(() => {
+    const close = () => setOpen(false)
+    addEventListener('hashchange', close)
+    return () => removeEventListener('hashchange', close)
+  }, [])
   const show = useMemo(() => (card: Card, finish?: string) => (set({ card, finish }), setOpen(true)), [])
   return (
     <Ctx value={show}>

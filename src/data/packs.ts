@@ -92,10 +92,10 @@ export async function sealedFor(p: PackProduct): Promise<{ item: SealedItem; pac
   const mode = p.id.split('-').pop()!
   const fit = p.game === 'mtg' ? (FIT[mode] ?? FIT.draft) : /^(?!.*(japanese|sleeve|\bcase\b|mini tin display|build)).*$/i
   return items
-    .filter((s) => s.game === p.game && s.set === p.set && ['display', 'booster', 'bundle', 'etb'].includes(s.kind) && fit.test(s.name))
+    .filter((s) => s.game === p.game && s.set === p.set && ['display', 'booster', 'bundle', 'etb'].includes(s.kind) && fit.test(s.name) && !/sleeved|gift|omega|sample|promo|prerelease|\(\d+ cards\)/i.test(s.name))
     .map((item) => ({ item, packs: packCount(item, p) }))
     .filter((x) => x.packs > 0)
-    .sort((a, b) => b.packs - a.packs || a.item.name.length - b.item.name.length)
+    .sort((a, b) => Number(b.item.kind === 'display') - Number(a.item.kind === 'display') || b.packs - a.packs || a.item.name.length - b.item.name.length)
 }
 
 export function packCount(s: Pick<SealedItem, 'kind' | 'name' | 'game'>, p: Pick<PackProduct, 'packs' | 'kind'>): number {

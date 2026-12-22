@@ -29,6 +29,7 @@ async function check(name, fn) {
   await page.screenshot({ path: `${OUT}/${name.replace(/\W+/g, '-')}.png` })
 }
 const go = async (hash) => {
+  await page.goto('about:blank')
   await page.goto(url + '#' + hash)
   await page.waitForTimeout(400)
 }
@@ -56,6 +57,10 @@ await check('set pokemon', async () => {
   for (let i = 0; i < 5; i++) await page.locator('.own:not(.has)').nth(i).click()
   return `${await images()} immagini, ${await page.locator('.summary').innerText().then((t) => t.replace(/\n/g, ' '))}`
 })
+await check('fonti delle immagini', async () => {
+  const src = await page.locator('.card-img img.in').evaluateAll((l) => l.map((i) => `${new URL(i.src).host} ${i.naturalWidth}`))
+  return [...new Set(src)].join(', ')
+})
 await check('collezione', async () => {
   await go('/')
   await page.locator('.fan img.in').first().waitFor({ timeout: 15_000 })
@@ -79,7 +84,7 @@ await check('apertura magic', async () => {
   return `${await page.locator('.panel.row b').first().innerText()}: ${await page.locator('.verdict').innerText().then((t) => t.replace(/\n/g, ' '))} / ${await page.locator('.note').last().innerText()}`
 })
 await check('apertura pokemon', async () => {
-  await page.getByRole('button', { name: 'Pokémon' }).click()
+  await page.getByRole('button', { name: 'Pokémon', exact: true }).click()
   await page.waitForTimeout(3000)
   await page.locator('.verdict').waitFor({ timeout: 30_000 })
   return `${await page.locator('.panel.row b').first().innerText()}: ${await page.locator('.verdict').innerText().then((t) => t.replace(/\n/g, ' '))} / ${await page.locator('.cols .chip').allInnerTexts().then((t) => t.join(' ').replace(/\n/g, ' '))}`
@@ -105,6 +110,17 @@ await check('raccolta magic per soggetto', async () => {
   await page.getByPlaceholder(/squirrel/).fill('squirrel')
   await page.locator('.sheet .felt img').first().waitFor({ timeout: 20_000 })
   return page.locator('.sheet .felt').innerText().then((t) => t.split('\n')[0])
+})
+await check('ogni set simulabile', async () => {
+  const cat = J('pokemon.json')
+  const src = readFileSync('src/domain/pullrates.ts', 'utf8')
+  const out = []
+  for (const s of cat.sets) {
+    if (!new RegExp(`^  '?${s.id.replace('.', '\\.')}'?: \\{`, 'm').test(src)) continue
+    const i = cat.sets.indexOf(s)
+    out.push(`${s.id}:${[...new Set(cat.cards.filter((c) => c[0] === i).map((c) => cat.rarities[c[8]]))].map((r) => r.split(' ').map((w) => w[0]).join('')).join(',')}`)
+  }
+  return out.join(' ')
 })
 console.log('Host che non rispondono:', JSON.stringify(failedHosts), 'errori:', errors)
 await browser.close()

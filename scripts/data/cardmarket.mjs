@@ -47,6 +47,7 @@ const KINDS = [
 export function kindOf(category, name) {
   if (/coin|ticket|mtg set|full set|\bset\b(?!.*booster)|lots|sleeve|album|dice|playmat|deck ?box|empty/i.test(category)) return null
   if (/\bempty\b|\bcase\b/i.test(name)) return null
+  if (/bundle display|theme deck display|fun pack|sample pack|promo|mini tin/i.test(`${name} ${category}`)) return 'other'
   if (/elite trainer box/i.test(name)) return 'etb'
   if (/booster bundle|\bbundle\b/i.test(name)) return 'bundle'
   if (/(booster box|booster display)$/i.test(name)) return 'display'
