@@ -1,9 +1,11 @@
 import { motion } from 'motion/react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowLeft, Copy, ExternalLink } from 'lucide-react'
+import { ArrowLeft, Copy, ExternalLink, LibraryBig } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useLocation } from 'wouter'
 import { db } from '../data/db'
+import { createDeck } from '../data/decks'
+import { qtyIn, setLine, type DeckLine } from '../domain/deck'
 import { averageDeck, commanderPage, type RecCard } from '../data/edhrec'
 import { loadMeta } from '../data/files'
 import { loadWins, useTopdeck } from '../data/topdeck'
@@ -143,6 +145,7 @@ function DeckList({ commander, lines }: { commander: string[]; lines: Line[] }) 
   const toast = useToast()
   const open = useOpenCard()
   const mine = useMine()
+  const [, go] = useLocation()
   const [only, setOnly] = useState(false)
   const [share, setShare] = useState(0)
   const key = lines.map((l) => l.name).join('|')
@@ -168,6 +171,16 @@ function DeckList({ commander, lines }: { commander: string[]; lines: Line[] }) 
     await navigator.clipboard.writeText(list.map((l) => `${l.qty} ${l.name}`).join('\n'))
     toast(text)
   }
+  const save = async () => {
+    let list: DeckLine[] = []
+    for (const [l, zone] of [...commander.map((name) => [{ name, qty: 1 }, 'commander'] as const), ...lines.map((l) => [l, 'main'] as const)]) {
+      const c = at(l.name)
+      if (c) list = setLine(list, c, zone, qtyIn(list, c.id, zone) + l.qty)
+    }
+    const id = await createDeck('mtg', commander.map((n) => n.split(' // ')[0]).join(' e '), 'commander', list)
+    go(`/mazzi/${id}`)
+    toast('Salvato in Raccolte, Mazzi')
+  }
   return (
     <div className="stack" style={{ gap: '1.1rem' }}>
       <div className="panel">
@@ -183,6 +196,7 @@ function DeckList({ commander, lines }: { commander: string[]; lines: Line[] }) 
         <Chip on={only} onClick={() => setOnly(!only)}>Solo mancanti</Chip>
         <Chip onClick={() => copy([...commander.map((name) => ({ name, qty: 1 })), ...lines], 'Lista del mazzo copiata')}><Copy /> Copia mazzo</Chip>
         <Chip onClick={() => copy(need, `${need.length} carte da comprare copiate`)}><Copy /> Copia da comprare</Chip>
+        {prices.data && <Chip onClick={save}><LibraryBig /> Salva nei miei mazzi</Chip>}
       </div>
       <div className="panel deck-cols">
         {groups.map(([t, l]) => {

@@ -8,6 +8,8 @@ import { pokemonPack, RATES } from '../src/domain/pullrates'
 import { parseCsv, parseMagicImport, toCsv } from '../src/domain/exchange'
 import relay from '../relay/worker.js'
 import { collector } from '../src/domain/tournaments'
+import { deckState, deckText, parseDeckList, setLine, type Deck } from '../src/domain/deck'
+import { adjust, DEFAULT_COEF } from '../src/domain/value'
 import { variantLabel } from '../src/domain/variants'
 
 const card = (o: Partial<Card> = {}): Card => ({
@@ -162,5 +164,59 @@ describe('tornei', () => {
     expect([ok.status, ok.headers.get('Access-Control-Allow-Origin'), seen[0][0]]).toEqual([200, 'https://martinminotti.github.io', 'https://topdeck.gg/api/v2/tournaments'])
     expect((seen[0][1].headers as Record<string, string>).Authorization).toBe('k')
     vi.unstubAllGlobals()
+  })
+})
+
+describe('valore per condizione e lingua', () => {
+  it('applica le percentuali, non due volte sulle giapponesi', () => {
+    const c = { ...DEFAULT_COEF, lang: { it: 80, ja: 50 } }
+    expect(adjust(1000, { cond: 'EX', lang: 'it' }, c)).toBe(680)
+    expect(adjust(1000, { cond: 'NM', lang: 'ja' }, c, 'ja')).toBe(1000)
+    const p = progress([card()], 'card', [], { missing: (x) => adjust(x, { cond: 'PO', lang: 'en' }, c), owned: (x) => x })
+    expect(p.missingCost).toBe(125)
+  })
+})
+
+describe('mazzi', () => {
+  const worth = { missing: (x: number) => x, owned: (x: number) => x }
+  const mtg = (name: string, set = 'a', o: Partial<Card> = {}) => card({ id: `mtg:${name}-${set}`, game: 'mtg', name, set, num: '1', kind: 'Artifact', dex: [], colors: [], cmc: 1, variants: [{ code: 'nonfoil', label: '', cm: 0, price: { ...NO_PRICE, now: 100 } }], ...o })
+  const own = (c: Card, qty = 1) => entry({ id: c.id, card: c.id, game: c.game, finish: c.variants[0].code, qty, snap: c })
+  const deck = (o: Partial<Deck>): Deck => ({ id: 'd', game: 'mtg', name: 'd', format: 'constructed', lines: [], anyPrint: true, added: 0, ...o })
+  it('conta le copie una volta sola, prima la stampa esatta', () => {
+    const [a, b] = [mtg('Sol Ring', 'a'), mtg('Sol Ring', 'b')]
+    const lines = [{ card: a.id, qty: 2, zone: 'main' as const, snap: a }, { card: b.id, qty: 1, zone: 'side' as const, snap: b }]
+    const s = deckState(deck({ lines }), [own(b, 2)], worth)
+    expect(s.rows.map((r) => [r.owned, r.missing])).toEqual([[1, 1], [1, 0]])
+    expect([s.have, s.missing, s.cost, s.value]).toEqual([2, 1, 100, 200])
+    expect(deckState(deck({ lines, anyPrint: false }), [own(b, 2)], worth).rows[0].missing).toBe(2)
+  })
+  it('un Pokémon omonimo è un’altra carta, un Allenatore no', () => {
+    const p1 = card({ id: 'pkm:x-1' })
+    const t1 = card({ id: 'pkm:x-2', name: 'Rare Candy', kind: 'Allenatore' })
+    const t2 = card({ id: 'pkm:y-2', name: 'Rare Candy', kind: 'Allenatore' })
+    const s = deckState(deck({ game: 'pkm', format: 'pokemon', lines: [p1, t1].map((c) => ({ card: c.id, qty: 1, zone: 'main', snap: c })) }), [own(card()), own(t2)], worth)
+    expect(s.rows.map((r) => r.missing)).toEqual([1, 0])
+  })
+  it('controlla le regole Commander', () => {
+    const k = mtg('Krenko', 'a', { colors: ['R'], kind: 'Legendary Creature — Goblin' })
+    const blue = mtg('Ponder', 'a', { colors: ['U'], kind: 'Sorcery' })
+    const land = mtg('Mountain', 'a', { colors: ['R'], kind: 'Basic Land — Mountain' })
+    const s = deckState(deck({ format: 'commander', lines: [{ card: k.id, qty: 1, zone: 'commander', snap: k }, { card: blue.id, qty: 2, zone: 'main', snap: blue }, { card: land.id, qty: 97, zone: 'main', snap: land }] }), [], worth)
+    expect(s.issues).toEqual(['Più di una copia: Ponder', 'Fuori dai colori del Commander: Ponder'])
+    expect([s.missing, s.cost, s.curve[1]]).toEqual([3, 300, 3])
+  })
+  it('legge le liste e le riscrive', () => {
+    const l = parseDeckList('Commander\n1 Krenko, Mob Boss (DDT) 52\n\nDeck (99)\n1x Sol Ring\nSB: 2 Pyroblast', 'mtg')
+    expect(l.map((r) => [r.qty, r.name, r.set, r.num, r.zone])).toEqual([[1, 'Krenko, Mob Boss', 'ddt', '52', 'commander'], [1, 'Sol Ring', '', '', 'main'], [2, 'Pyroblast', '', '', 'side']])
+    const p = parseDeckList('Pokémon: 2\n4 Charizard ex OBF 125\nTrainer: 1\n4 Rare Candy SVI 191\n10 Basic Fire Energy SVE 2\n\nTotal Cards: 60', 'pkm')
+    expect(p.map((r) => [r.qty, r.name, r.set, r.num])).toEqual([[4, 'Charizard ex', 'obf', '125'], [4, 'Rare Candy', 'svi', '191'], [10, 'Basic Fire Energy', 'sve', '2']])
+    const c = card({ num: '004' })
+    expect(deckText([{ line: { card: c.id, qty: 4, zone: 'main', snap: c }, qty: 4 }], () => 'BS')).toBe('4 Charizard BS 4')
+  })
+  it('modifica le righe', () => {
+    const a = mtg('A')
+    const l = setLine(setLine([], a, 'main', 2), a, 'side', 1)
+    expect(setLine(l, a, 'main', 0)).toEqual([{ card: a.id, qty: 1, zone: 'side', snap: a }])
+    expect(setLine(l, mtg('Z'), 'main', 0)).toHaveLength(2)
   })
 })

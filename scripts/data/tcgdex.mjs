@@ -58,7 +58,8 @@ function variantsOf(card) {
     const out = new Map()
     for (const x of v) {
       const code = variantCode(x)
-      const id = x.thirdParty?.cardmarket ?? 0
+      // L'id può stare sulla singola versione o sull'intera carta; quello generale vale solo per le versioni comuni.
+      const id = x.thirdParty?.cardmarket ?? (/^[NHR]$/.test(code) ? third : 0)
       if (!out.get(code)) out.set(code, id)
     }
     return [...out]

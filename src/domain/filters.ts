@@ -80,7 +80,7 @@ export interface Progress {
 }
 
 /** Confronta le carte di una raccolta con ciò che si possiede. */
-export function progress(cards: Card[], goal: Binder['goal'], entries: Entry[]): Progress {
+export function progress(cards: Card[], goal: Binder['goal'], entries: Entry[], worth?: { missing: (price: number, c: Card) => number; owned: (price: number, e: Entry) => number }): Progress {
   const byCard = new Map<string, Entry[]>()
   for (const e of entries) {
     const list = byCard.get(e.card)
@@ -93,11 +93,12 @@ export function progress(cards: Card[], goal: Binder['goal'], entries: Entry[]):
     for (const variant of goal === 'variant' ? card.variants : [null]) {
       const copies = variant ? mine.filter((e) => e.finish === variant.code) : mine
       const owned = copies.reduce((n, e) => n + e.qty, 0)
-      const price = variant ? variant.price.now : bestPrice(card)
+      const raw = variant ? variant.price.now : bestPrice(card)
+      const price = worth ? worth.missing(raw, card) : raw
       out.total++
       if (owned) {
         out.have++
-        for (const e of copies) out.ownedValue += e.qty * priceOf(card, e.finish)
+        for (const e of copies) out.ownedValue += e.qty * (worth ? worth.owned(priceOf(card, e.finish), e) : priceOf(card, e.finish))
       } else if (price) out.missingCost += price
       else out.unpriced++
       out.slots.push({ key: variant ? `${card.id}#${variant.code}` : card.id, card, variant, owned, price })

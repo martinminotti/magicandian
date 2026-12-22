@@ -16,7 +16,7 @@ export async function binderCards(b: Binder, onProgress?: (n: number, total: num
     cards = [...cards, ...b.include.filter((i) => !have.has(i)).flatMap((i) => cat.byId.get(i) ?? [])]
   } else {
     const q = mtgQuery(b.mtg!)
-    cards = q ? await searchAll(q, { unique: b.mtg!.prints ? 'prints' : 'cards', order: b.mtg!.sets.length ? 'set' : 'released' }, 1400, onProgress) : []
+    cards = q ? await searchAll(q, { unique: b.mtg!.prints ? 'prints' : 'cards', order: b.mtg!.sets.length ? 'set' : 'released' }, 3500, onProgress) : []
     const have = new Set(cards.map((c) => c.id))
     const extra = b.include.filter((i) => !have.has(i))
     if (extra.length) cards = [...cards, ...(await collection(extra.map((i): Identifier => ({ id: i.slice(4) })))).values()]

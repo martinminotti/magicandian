@@ -113,6 +113,7 @@ export function toCard(r: RawCard): Card {
     url: r.cardmarket_id ? cardmarketUrl('mtg', r.cardmarket_id) : r.scryfall_uri,
     oracle: r.oracle_id,
     ...(approx ? { approx } : {}),
+    ...(r.cmc !== undefined ? { cmc: r.cmc } : {}),
   }
 }
 
@@ -124,12 +125,15 @@ export interface Page {
 export async function search(q: string, page = 1, o: { unique?: 'cards' | 'prints' | 'art'; order?: string; dir?: 'asc' | 'desc' } = {}): Promise<Page> {
   await loadGuide()
   const p = new URLSearchParams({ q, page: String(page), unique: o.unique ?? 'cards', order: o.order ?? 'name', dir: o.dir ?? 'auto' })
-  const list = await cached(`sf:${p}`, 12 * HOUR, () => call<List>(`/cards/search?${p}`))
+  const list = await cached(`sf:${p}`, 12 * HOUR, async () => {
+    const l = await call<List>(`/cards/search?${p}`)
+    return { ...l, data: l.data.map(slim) }
+  })
   return { cards: list.data.map(toCard), total: list.total_cards ?? list.data.length, more: Boolean(list.has_more) }
 }
 
 /** Tutte le pagine di una ricerca, con un tetto per non caricare mezzo gioco. */
-export async function searchAll(q: string, o: Parameters<typeof search>[2], limit = 1400, onProgress?: (n: number, total: number) => void): Promise<Card[]> {
+export async function searchAll(q: string, o: Parameters<typeof search>[2], limit = 3500, onProgress?: (n: number, total: number) => void): Promise<Card[]> {
   const out: Card[] = []
   for (let page = 1; ; page++) {
     const r = await search(q, page, o)

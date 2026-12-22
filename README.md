@@ -5,7 +5,8 @@ Prezzi, collezione, aperture simulate e mazzi Commander, per Magic e Pokémon. U
 ## Cosa fa
 
 - **Collezione.** Ogni carta con lingua, condizione, gradazione, prezzo pagato e note. Filtri, ordinamenti, valore totale e andamento nel tempo.
-- **Raccolte.** Il tuo set, fatto di filtri: tutte le carte che raffigurano un Pokémon (anche sullo sfondo), un artista, un tipo, una fascia di prezzo. Dice cosa hai, cosa manca e quanto costa finirla. Ci sono anche i set ufficiali.
+- **Raccolte.** Il tuo set, fatto di filtri: tutte le carte che raffigurano un Pokémon (anche sullo sfondo), un artista, un tipo, una fascia di prezzo. Dice cosa hai, cosa manca e quanto costa finirla. Ci sono anche i set ufficiali. Un tasto aggiunge tutte le mancanti, e il valore si può stimare per condizione e lingua.
+- **Mazzi.** Si costruiscono carta per carta o da una lista incollata (Moxfield, Arena, Pokémon TCG Live), con copie possedute, mancanti e costo per finirli.
 - **Prezzi.** Carte singole, box, buste, bundle e mazzi in euro, con minimo, medie e variazione. Si possono seguire con un prezzo obiettivo.
 - **Apertura.** Migliaia di aperture simulate con le frequenze reali: valore atteso, quante volte si rientra della spesa, probabilità di ogni carta. E le buste si possono aprire a mano.
 - **Commander.** Le carte più giocate con ogni comandante, per bracket, il mazzo medio con il costo di ciò che manca, i mazzi piazzati ai tornei.

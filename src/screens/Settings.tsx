@@ -11,6 +11,7 @@ import { int } from '../domain/money'
 import { LANGUAGE_LABEL, LANGUAGES } from '../domain/types'
 import { setSettings, useSettings } from '../ui/hooks'
 import { Segmented, Sheet, useToast } from '../ui/kit'
+import { CoefficientFields } from '../ui/valuation'
 import { ApiKeys } from './ApiKeys'
 
 function save(name: string, text: string, type: string) {
@@ -110,10 +111,15 @@ export function SettingsScreen() {
             <select value={s.lang} onChange={(e) => setSettings({ lang: e.target.value })}>{LANGUAGES.map((l) => <option key={l} value={l}>{LANGUAGE_LABEL[l]}</option>)}</select>
           </label>
         </section>
+        <section className="stack">
+          <h2 className="ct" style={{ margin: 0 }}>Valore per condizione e lingua</h2>
+          <p className="muted small">Quanto vale una copia rispetto al prezzo Cardmarket, in percentuale. Conta per la collezione, le raccolte e i mazzi. I valori iniziali sono una stima.</p>
+          <CoefficientFields />
+        </section>
         <ApiKeys />
         <section className="stack">
           <h2 className="ct" style={{ margin: 0 }}>Importa</h2>
-          <p className="muted small">CSV di ManaBox, Moxfield, Archidekt o Dragon Shield, un elenco come “2 Sol Ring (CMM) 396”, oppure un backup di Magicandian. Le carte si sommano a quelle che hai.</p>
+          <p className="muted small">CSV Magic di ManaBox, Moxfield, Archidekt o Dragon Shield, un elenco come “2 Sol Ring (CMM) 396”, oppure un backup di Magicandian. Le carte si sommano a quelle che hai.</p>
           <div className="list">
             <button className="item" disabled={busy !== null} onClick={() => file.current?.click()}><FileUp size={20} /><span className="grow t">Scegli un file</span></button>
             <button className="item" disabled={busy !== null} onClick={() => setPaste(true)}><Upload size={20} /><span className="grow t">Incolla un elenco</span></button>

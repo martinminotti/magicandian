@@ -1,4 +1,5 @@
 import type { Card, Entry, Game, Watch } from '../domain/types'
+import { adjust, adjustEntry, type Coefficients, type Valuation } from '../domain/value'
 import { bestPrice, priceOf } from '../domain/filters'
 import { db, HOUR, today, uid } from './db'
 import { basePrice, cardmarketUrl, forgetFiles, loadSealed, type SealedItem } from './files'
@@ -6,7 +7,14 @@ import { forgetPokemon, loadPokemon } from './pokemon'
 import { collection, forgetGuide, type Identifier } from './scryfall'
 import { getSettings, setSettings } from '../ui/hooks'
 
-export const valueOf = (e: Entry) => priceOf(e.snap, e.finish)
+/** Valore di una copia secondo condizione e lingua con cui è segnata. */
+export const valueOf = (e: Entry) => adjustEntry(priceOf(e.snap, e.finish), e, getSettings().coef)
+
+/** Come valutare raccolte e mazzi: senza scelte, mancanti Near Mint e copie com'è segnata ciascuna. */
+export const appraiser = (v: Valuation | undefined, coef: Coefficients) => ({
+  missing: (price: number, c: Card) => (v ? adjust(price, v, coef, c.lang) : price),
+  owned: (price: number, e: Entry) => (v?.all && !e.grade ? adjust(price, v, coef, e.snap.lang) : adjustEntry(price, e, coef)),
+})
 export const worth = (e: Entry) => valueOf(e) * e.qty
 
 export interface AddOptions {
@@ -35,6 +43,41 @@ export async function addCard(card: Card, o: AddOptions = {}): Promise<() => Pro
   await db.entries.add(entry)
   return () => db.entries.delete(entry.id)
 }
+export interface BulkItem {
+  card: Card
+  finish: string
+  qty: number
+}
+/** Aggiunge molte carte in un'unica scrittura. Le copie identiche si sommano. Restituisce come annullare. */
+export async function addMany(items: BulkItem[], o: { lang: string; cond: Entry['cond'] }): Promise<() => Promise<void>> {
+  const before: Entry[] = []
+  const created: string[] = []
+  await db.transaction('rw', db.entries, async () => {
+    const same = (e: Entry) => `${e.card}#${e.finish}#${e.lang}`
+    const existing = new Map<string, Entry>()
+    await db.entries.each((e) => {
+      if (e.cond === o.cond && !e.paid && !e.grade && !e.note) existing.set(same(e), e)
+    })
+    const put = new Map<string, Entry>()
+    const added = Date.now()
+    for (const { card, finish, qty } of items) {
+      const lang = card.lang === 'ja' ? 'ja' : o.lang
+      const k = `${card.id}#${finish}#${lang}`
+      const old = put.get(k) ?? existing.get(k)
+      if (old && !put.has(k)) before.push(old)
+      const next: Entry = old ? { ...old, qty: old.qty + qty, snap: card } : { id: uid(), card: card.id, game: card.game, finish, qty, lang, cond: o.cond, paid: 0, grade: '', note: '', added, snap: card }
+      if (!old) created.push(next.id)
+      put.set(k, next)
+    }
+    await db.entries.bulkPut([...put.values()])
+  })
+  return () =>
+    db.transaction('rw', db.entries, async () => {
+      await db.entries.bulkDelete(created)
+      await db.entries.bulkPut(before)
+    })
+}
+
 export const setQty = (id: string, qty: number) => (qty > 0 ? db.entries.update(id, { qty }) : db.entries.delete(id))
 
 export async function snapshot() {
@@ -54,8 +97,8 @@ export async function refreshPrices(force = false): Promise<{ updated: number; m
     forgetPokemon()
     forgetGuide()
   }
-  const [entries, watch] = await Promise.all([db.entries.toArray(), db.watch.toArray()])
-  const cards = [...new Map([...entries.map((e) => e.snap), ...watch.flatMap((w) => w.card ?? [])].map((c) => [c.id, c])).values()]
+  const [entries, watch, decks] = await Promise.all([db.entries.toArray(), db.watch.toArray(), db.decks.toArray()])
+  const cards = [...new Map([...entries.map((e) => e.snap), ...watch.flatMap((w) => w.card ?? []), ...decks.flatMap((d) => d.lines.map((l) => l.snap))].map((c) => [c.id, c])).values()]
   const fresh = new Map<string, Card>()
   const mtg = cards.filter((c) => c.game === 'mtg')
   if (mtg.length) for (const c of (await collection(mtg.map((c): Identifier => ({ id: c.id.slice(4) })), undefined, true)).values()) fresh.set(c.id, c)
@@ -64,8 +107,12 @@ export async function refreshPrices(force = false): Promise<{ updated: number; m
     const cat = await loadPokemon(pkm.some((c) => c.lang === 'ja'))
     for (const c of pkm) if (cat.byId.has(c.id)) fresh.set(c.id, cat.byId.get(c.id)!)
   }
-  await db.transaction('rw', db.entries, async () => {
-    for (const e of entries) if (fresh.has(e.card)) await db.entries.update(e.id, { snap: fresh.get(e.card)! })
+  // Si rilegge dentro la transazione: nel frattempo quantità e mazzi possono essere cambiati.
+  await db.transaction('rw', db.entries, db.decks, async () => {
+    const rows = await db.entries.toArray()
+    await db.entries.bulkPut(rows.filter((e) => fresh.has(e.card)).map((e) => ({ ...e, snap: fresh.get(e.card)! })))
+    const current = await db.decks.toArray()
+    await db.decks.bulkPut(current.map((d) => ({ ...d, lines: d.lines.map((l) => ({ ...l, snap: fresh.get(l.card) ?? l.snap })) })))
   })
   if (watch.length) {
     const sealed = watch.some((w) => w.kind === 'sealed') ? new Map((await loadSealed()).items.map((s) => [sealedWatchId(s), s])) : new Map<string, SealedItem>()

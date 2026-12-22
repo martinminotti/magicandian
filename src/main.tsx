@@ -12,6 +12,7 @@ import { Binders } from './screens/Binders'
 import { Collection } from './screens/Collection'
 import { Commander } from './screens/Commander'
 import { Commanders } from './screens/Commanders'
+import { DeckScreen } from './screens/Deck'
 import { Opening } from './screens/Opening'
 import { Prices } from './screens/Prices'
 import { SettingsScreen } from './screens/Settings'
@@ -21,7 +22,7 @@ import { spring, ToastProvider } from './ui/kit'
 
 const TABS = [
   { to: '/', label: 'Collezione', icon: LibraryBig, match: /^\/(impostazioni)?$/ },
-  { to: '/raccolte', label: 'Raccolte', icon: Shapes, match: /^\/(raccolte|set)/ },
+  { to: '/raccolte', label: 'Raccolte', icon: Shapes, match: /^\/(raccolte|set|mazzi)/ },
   { to: '/prezzi', label: 'Prezzi', icon: ChartCandlestick, match: /^\/prezzi/ },
   { to: '/apertura', label: 'Apertura', icon: PackageOpen, match: /^\/apertura/ },
   { to: '/commander', label: 'Commander', icon: Swords, match: /^\/commander/ },
@@ -61,6 +62,7 @@ function App() {
           <Route path="/raccolte" component={Binders} />
           <Route path="/raccolte/:id">{(p) => <BinderScreen key={p.id} id={p.id} />}</Route>
           <Route path="/set/:game/:set">{(p) => <BinderScreen key={p.set} game={p.game as 'mtg' | 'pkm'} set={decodeURIComponent(p.set)} />}</Route>
+          <Route path="/mazzi/:id">{(p) => <DeckScreen key={p.id} id={p.id} />}</Route>
           <Route path="/prezzi" component={Prices} />
           <Route path="/apertura" component={Opening} />
           <Route path="/commander" component={Commanders} />

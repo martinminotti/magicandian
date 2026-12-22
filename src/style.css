@@ -269,6 +269,14 @@ a.item { color: inherit; }
 .deck-line:active { background: var(--sunk); }
 .deck-line .q { width: 1.4rem; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
+.deck-sections { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+.deck-section { min-width: 0; }
+.deck-section > .title { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 0.55rem; }
+.deck-section h2 { font-size: 1.0625rem; font-weight: 660; letter-spacing: -0.01em; }
+.tile .stepper { justify-content: space-between; }
+.tile .stepper button { width: 2.1rem; }
+.tile .stepper b { min-width: 1.2rem; }
+
 /* ——— Apertura ——— */
 .verdict { padding: 1.35rem 1.25rem; }
 .verdict .big { font-size: 1.625rem; line-height: 1.18; font-weight: 700; letter-spacing: -0.025em; text-wrap: balance; margin-bottom: 1.1rem; }
@@ -319,6 +327,8 @@ a.item { color: inherit; }
   .cols { display: grid; grid-template-columns: 21rem 1fr; gap: 1.5rem; align-items: start; }
   .cols > .side { position: sticky; top: 2rem; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: 1.5rem 1.1rem; }
+  .deck-sections { display: block; columns: 2; column-gap: 1.5rem; }
+  .deck-section { break-inside: avoid; margin-bottom: 1.5rem; }
   .cmd-hero { grid-template-columns: 11rem 1fr; padding: 1.5rem; gap: 1.75rem; }
   .cmd-hero h1 { font-size: 2.25rem; }
   .chips { margin: 0; padding: 0.15rem 0; flex-wrap: wrap; }

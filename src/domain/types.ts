@@ -56,6 +56,7 @@ export interface Card {
   url: string
   approx?: boolean // prezzo stimato dal dollaro
   oracle?: string
+  cmc?: number
 }
 
 export interface Entry {
@@ -138,4 +139,5 @@ export interface Binder {
   goal: 'card' | 'variant'
   added: number
   cover: string
+  value?: import('./value').Valuation
 }

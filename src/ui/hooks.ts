@@ -1,3 +1,4 @@
+import { DEFAULT_COEF, type Coefficients, type Valuation } from '../domain/value'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 export interface Async<T> {
@@ -40,9 +41,11 @@ export interface Settings {
   floor: number
   fee: number
   refreshed: number
+  coef: Coefficients
+  setValue: Record<string, Valuation> // set ufficiali, che non hanno una raccolta salvata
 }
 const KEY = 'mc:settings'
-const defaults: Settings = { theme: 'auto', lang: 'it', floor: 100, fee: 5, refreshed: 0 }
+const defaults: Settings = { theme: 'auto', lang: 'it', floor: 100, fee: 5, refreshed: 0, coef: DEFAULT_COEF, setValue: {} }
 let settings: Settings = (() => {
   try {
     return { ...defaults, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }

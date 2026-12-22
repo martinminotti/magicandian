@@ -1,8 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowLeft, Copy, EyeOff, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, Copy, CopyPlus, EyeOff, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useLocation } from 'wouter'
 import { binderCards } from '../data/binders'
+import { appraiser } from '../data/collection'
 import { db } from '../data/db'
 import { loadPokemon } from '../data/pokemon'
 import { loadMtgSets, search } from '../data/scryfall'
@@ -10,8 +11,11 @@ import { matchesText, progress } from '../domain/filters'
 import { eur, eurRound, int } from '../domain/money'
 import { EMPTY_MTG, EMPTY_PKM, type Binder, type Card, type Game } from '../domain/types'
 import { CardImage, CardTile, TileSkeletons } from '../ui/cards'
-import { useAsync, useDebounced, useSession } from '../ui/hooks'
+import type { Valuation } from '../domain/value'
+import { setSettings, useAsync, useDebounced, useSession, useSettings } from '../ui/hooks'
 import { Chip, Empty, Failed, Ring, SearchField, Segmented, Sheet, useIncremental, useToast } from '../ui/kit'
+import { ValuationButton, ValuationSheet } from '../ui/valuation'
+import { AddAll } from './AddAll'
 import { BinderEditor } from './BinderEditor'
 
 type Sort = 'set' | 'cheap' | 'dear' | 'name'
@@ -30,10 +34,10 @@ export function BinderScreen({ id, game, set }: { id?: string; game?: Game; set?
   if (id && saved === null) return <Empty title="Questa raccolta non c'è più" action={<button className="btn" onClick={() => go('/raccolte')}>Torna alle raccolte</button>} />
   if (official.error) return <Failed error={official.error} retry={official.retry} />
   const b = id ? saved : official.data
-  return b ? <Inside b={b} official={!id} /> : null
+  return b ? <Inside b={b} official={!id} setKey={`${game}:${set}`} /> : null
 }
 
-function Inside({ b, official }: { b: Binder; official: boolean }) {
+function Inside({ b, official, setKey }: { b: Binder; official: boolean; setKey: string }) {
   const [, go] = useLocation()
   const toast = useToast()
   const [load, setLoad] = useState<[number, number] | null>(null)
@@ -46,8 +50,17 @@ function Inside({ b, official }: { b: Binder; official: boolean }) {
   const [edit, setEdit] = useState(false)
   const [adding, setAdding] = useState(false)
   const [prune, setPrune] = useState(false)
+  const { coef, setValue } = useSettings()
+  const [valuing, setValuing] = useState(false)
+  const [bulk, setBulk] = useState(false)
+  const value = official ? setValue[setKey] : b.value
+  const evaluate = (v: Valuation | undefined) => {
+    if (!official) return void db.binders.update(b.id, { value: v })
+    const { [setKey]: _, ...rest } = setValue
+    setSettings({ setValue: v ? { ...rest, [setKey]: v } : rest })
+  }
   const effective = official ? goal : b.goal
-  const p = useMemo(() => (cards.data && entries ? progress(cards.data, effective, entries) : null), [cards.data, entries, effective])
+  const p = useMemo(() => (cards.data && entries ? progress(cards.data, effective, entries, appraiser(value, coef)) : null), [cards.data, entries, effective, value, coef])
   const list = useMemo(() => {
     if (!p) return []
     const l = p.slots.filter((s) => (view === 'all' || (view === 'owned') === s.owned > 0) && (!q || matchesText(`${s.card.name} ${s.card.alt} ${s.card.setName} ${s.card.num}`, q)))
@@ -58,6 +71,10 @@ function Inside({ b, official }: { b: Binder; official: boolean }) {
   const key = `${view}${q}${sort}${effective}`
   const { n, sentinel } = useIncremental(list.length, key)
   const missing = p?.slots.filter((s) => !s.owned) ?? []
+
+  // Con una ricerca attiva si aggiungono solo le carte trovate.
+  const addable = (q ? list : (p?.slots ?? [])).filter((s) => !s.owned)
+  const items = useMemo(() => (bulk ? addable.map((s) => ({ card: s.card, finish: s.variant?.code ?? s.card.variants[0].code, qty: 1 })) : []), [bulk, p, list, q]) // eslint-disable-line
 
   const copy = async () => {
     await navigator.clipboard.writeText(missing.map((s) => `1 ${s.card.name.split(' // ')[0]} (${s.card.setName}) ${s.card.num}${s.variant ? ` ${s.variant.label}` : ''}${s.price ? ` ${eur(s.price)}` : ''}`).join('\n'))
@@ -91,8 +108,10 @@ function Inside({ b, official }: { b: Binder; official: boolean }) {
               <div className="fact"><div className="k">{missing.length ? 'Per finirla' : 'Completa'}</div><div className="v">{missing.length ? eurRound(p.missingCost) : 'Sì'}</div></div>
               {p.unpriced > 0 && <div className="small muted" style={{ gridColumn: '1 / -1' }}>{p.unpriced} mancanti senza prezzo, non contate</div>}
             </div>
+            <ValuationButton value={value} onClick={() => setValuing(true)} />
           </section>
           <div className="stack" style={{ margin: '1.1rem 0' }}>
+            {addable.length > 0 && <button className="btn primary full" onClick={() => setBulk(true)}><CopyPlus /> {q ? `Aggiungi le ${int(addable.length)} trovate` : p.have ? `Aggiungi le ${int(addable.length)} mancanti` : `Aggiungi tutte le ${int(addable.length)} carte`}</button>}
             <Segmented label="Mostra" value={view} onChange={setView} options={[{ id: 'all', label: `Tutte ${int(p.total)}` }, { id: 'missing', label: `Mancano ${int(p.total - p.have)}` }, { id: 'owned', label: `Ho ${int(p.have)}` }]} />
             {p.total > 12 && <SearchField value={q} onChange={setQ} placeholder="Cerca in questa raccolta" />}
             <div className="chips">
@@ -119,6 +138,8 @@ function Inside({ b, official }: { b: Binder; official: boolean }) {
           {sentinel}
         </>
       )}
+      <ValuationSheet open={valuing} onClose={() => setValuing(false)} value={value} onChange={evaluate} />
+      <AddAll open={bulk} onClose={() => setBulk(false)} items={items} value={value} />
       {!official && (
         <>
           <button className="btn danger full" style={{ marginTop: '2.5rem', background: 'none' }} onClick={remove}><Trash2 /> Elimina raccolta</button>

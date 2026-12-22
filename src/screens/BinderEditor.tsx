@@ -192,7 +192,7 @@ function MagicFilters({ f, onChange, onName }: { f: MtgFilter; onChange: (f: Mtg
         {!q ? <span className="muted">Scegli almeno un filtro: qui vedi subito quante carte sono.</span> : found.error ? found.error : !found.data ? 'Cerco…' : found.data.total ? (
           <>
             <div style={{ fontSize: '1.375rem', fontWeight: 700 }} className="num">{int(found.data.total)} {found.data.total === 1 ? 'carta' : 'carte'}</div>
-            {found.data.total > 1400 && <div className="muted small">Sono tante: la raccolta mostrerà le prime 1.400. Aggiungi un filtro per restringere.</div>}
+            {found.data.total > 3500 && <div className="muted small">Sono tante: la raccolta mostrerà le prime 3.500. Aggiungi un filtro per restringere.</div>}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '0.5rem', marginTop: '0.9rem' }}>{found.data.cards.slice(0, 6).map((c) => <CardImage key={c.id} card={c} />)}</div>
           </>
         ) : <span className="muted">Nessuna carta con questi filtri.</span>}

@@ -3,16 +3,18 @@ import { Plus } from 'lucide-react'
 import { useMemo, useState, type CSSProperties } from 'react'
 import { Link, useLocation } from 'wouter'
 import { binderCards } from '../data/binders'
+import { appraiser } from '../data/collection'
 import { db } from '../data/db'
 import { artwork, loadPokemon, typeInfo } from '../data/pokemon'
 import { loadMtgSets } from '../data/scryfall'
 import { progress } from '../domain/filters'
 import { eurRound } from '../domain/money'
 import type { Binder, Game } from '../domain/types'
-import { useAsync, useSession } from '../ui/hooks'
+import { useAsync, useSession, useSettings } from '../ui/hooks'
 import { Empty, Failed, SearchField, Segmented, useIncremental } from '../ui/kit'
 import { fold } from '../domain/filters'
 import { BinderEditor } from './BinderEditor'
+import { DeckEditor, Decks } from './Decks'
 
 export function Cover({ b }: { b: Binder }) {
   const dex = b.pkm?.dex[0]
@@ -25,20 +27,23 @@ export function Cover({ b }: { b: Binder }) {
 }
 
 export function Binders() {
-  const [view, setView] = useSession<'mine' | 'sets'>('b.view', 'mine')
+  const [view, setView] = useSession<'mine' | 'decks' | 'sets'>('b.view', 'mine')
   const [edit, setEdit] = useState(false)
+  const [deck, setDeck] = useState(false)
   const [, go] = useLocation()
   const binders = useLiveQuery(() => db.binders.orderBy('added').reverse().toArray(), [])
   return (
     <>
       <header className="head">
         <h1>Raccolte</h1>
-        <button className="btn primary" onClick={() => setEdit(true)}><Plus /> Nuova</button>
+        <button className="btn primary" onClick={() => (view === 'decks' ? setDeck(true) : setEdit(true))}><Plus /> {view === 'decks' ? 'Nuovo' : 'Nuova'}</button>
       </header>
-      <Segmented label="Vista" value={view} onChange={setView} options={[{ id: 'mine', label: 'Le mie' }, { id: 'sets', label: 'Set ufficiali' }]} />
+      <Segmented label="Vista" value={view} onChange={setView} options={[{ id: 'mine', label: 'Le mie' }, { id: 'decks', label: 'Mazzi' }, { id: 'sets', label: 'Set ufficiali' }]} />
       <div style={{ marginTop: '1.1rem' }}>
         {view === 'sets' ? (
           <OfficialSets />
+        ) : view === 'decks' ? (
+          <Decks onNew={() => setDeck(true)} />
         ) : !binders ? null : binders.length ? (
           <div className="binders">{binders.map((b) => <BinderCard key={b.id} b={b} />)}</div>
         ) : (
@@ -47,15 +52,17 @@ export function Binders() {
           </Empty>
         )}
       </div>
+      <DeckEditor open={deck} onClose={() => setDeck(false)} />
       <BinderEditor open={edit} onClose={() => setEdit(false)} onSaved={(id) => go(`/raccolte/${id}`)} />
     </>
   )
 }
 
 function BinderCard({ b }: { b: Binder }) {
+  const { coef } = useSettings()
   const cards = useAsync(() => binderCards(b), [b.id, JSON.stringify(b.pkm ?? b.mtg), b.include.length, b.exclude.length])
   const entries = useLiveQuery(() => db.entries.where('game').equals(b.game).toArray(), [b.game])
-  const p = useMemo(() => (cards.data && entries ? progress(cards.data, b.goal, entries) : null), [cards.data, entries, b.goal])
+  const p = useMemo(() => (cards.data && entries ? progress(cards.data, b.goal, entries, appraiser(b.value, coef)) : null), [cards.data, entries, b.goal, b.value, coef])
   return (
     <Link href={`/raccolte/${b.id}`} className="binder">
       <Cover b={b} />

@@ -1,4 +1,7 @@
 import Dexie, { type EntityTable, type Table } from 'dexie'
+import type { Deck } from '../domain/deck'
+import type { Coefficients, Valuation } from '../domain/value'
+import { getSettings, setSettings } from '../ui/hooks'
 import type { Binder, Entry, Watch } from '../domain/types'
 
 export interface Snapshot {
@@ -16,11 +19,13 @@ interface Cached {
 export const db = new Dexie('magicandian') as Dexie & {
   entries: EntityTable<Entry, 'id'>
   binders: EntityTable<Binder, 'id'>
+  decks: EntityTable<Deck, 'id'>
   watch: EntityTable<Watch, 'id'>
   days: EntityTable<Snapshot, 'day'>
   cache: Table<Cached, string>
 }
 db.version(1).stores({ entries: 'id, card, game, added', binders: 'id, game, added', watch: 'id, game, added', days: 'day', cache: 'key, at' })
+db.version(2).stores({ decks: 'id, game, added' })
 
 export const HOUR = 3_600_000
 
@@ -52,21 +57,26 @@ export interface Backup {
   at: string
   entries: Entry[]
   binders: Binder[]
+  decks?: Deck[]
   watch: Watch[]
   days: Snapshot[]
+  coef?: Coefficients
+  setValue?: Record<string, Valuation>
 }
 export async function exportBackup(): Promise<Backup> {
-  const [entries, binders, watch, days] = await Promise.all([db.entries.toArray(), db.binders.toArray(), db.watch.toArray(), db.days.toArray()])
-  return { app: 'magicandian', version: 1, at: new Date().toISOString(), entries, binders, watch, days }
+  const [entries, binders, decks, watch, days] = await Promise.all([db.entries.toArray(), db.binders.toArray(), db.decks.toArray(), db.watch.toArray(), db.days.toArray()])
+  return { app: 'magicandian', version: 1, at: new Date().toISOString(), entries, binders, decks, watch, days, coef: getSettings().coef, setValue: getSettings().setValue }
 }
 export async function importBackup(raw: unknown) {
   const b = raw as Backup
   if (b?.app !== 'magicandian' || !Array.isArray(b.entries)) throw new Error('Questo file non è un backup di Magicandian.')
-  await db.transaction('rw', db.entries, db.binders, db.watch, db.days, async () => {
+  await db.transaction('rw', db.entries, db.binders, db.decks, db.watch, db.days, async () => {
     await db.entries.bulkPut(b.entries)
     await db.binders.bulkPut(b.binders ?? [])
+    await db.decks.bulkPut(b.decks ?? [])
     await db.watch.bulkPut(b.watch ?? [])
     await db.days.bulkPut(b.days ?? [])
   })
+  if (b.coef) setSettings({ coef: b.coef, setValue: b.setValue ?? {} })
   return b.entries.length
 }
