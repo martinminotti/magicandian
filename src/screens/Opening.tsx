@@ -110,7 +110,7 @@ function Simulation({ p, want }: { p: PackProduct; want: number | null }) {
             <div className="chips wrap">
               {offers.data.slice(0, 6).map((o) => (
                 <Chip key={o.item.id} on={product === o.item.id} onClick={() => (setProduct(o.item.id), setPacks(o.packs), setCost(o.item.price.now))}>
-                  {o.item.kind === 'booster' ? 'Una busta' : o.item.kind === 'etb' ? (o.packs === 11 ? 'ETB Pokémon Center' : 'ETB') : o.item.kind === 'bundle' ? 'Bundle' : 'Box'}
+                  {o.item.kind === 'booster' ? 'Una busta' : o.item.kind === 'etb' ? (o.packs === 11 ? 'ETB Pokémon Center' : 'ETB') : o.item.kind === 'bundle' ? 'Bundle' : `Box da ${o.packs}`}
                   <span className="num" style={{ opacity: 0.75 }}>{eurRound(o.item.price.now)}</span>
                 </Chip>
               ))}
