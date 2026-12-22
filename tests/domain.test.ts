@@ -1,0 +1,138 @@
+import { describe, expect, it } from 'vitest'
+import { change, odds, parseEur } from '../src/domain/money'
+import { mtgQuery, pkmMatches, progress } from '../src/domain/filters'
+import { EMPTY_MTG, EMPTY_PKM, NO_PRICE, type Card, type Entry } from '../src/domain/types'
+import { edhrecSlug, estimateBracket } from '../src/domain/bracket'
+import { chanceIn, expectedPerPack, histogram, opener, quantile, seeded, simulate, type PackModel } from '../src/domain/simulator'
+import { pokemonPack, RATES } from '../src/domain/pullrates'
+import { parseCsv, parseMagicImport, toCsv } from '../src/domain/exchange'
+import { variantLabel } from '../src/domain/variants'
+
+const card = (o: Partial<Card> = {}): Card => ({
+  id: 'pkm:base1-4', game: 'pkm', name: 'Charizard', alt: '', set: 'base1', setName: 'Base Set', num: '4', rarity: 'Rare', artist: 'Mitsuhiro Arita', released: '1999-01-09',
+  lang: 'en', images: [], large: [], types: ['Fire'], kind: 'Pokémon', dex: [6], cameo: [], colors: [], url: '',
+  variants: [{ code: 'N', label: 'Normale', cm: 1, price: { ...NO_PRICE, now: 500 } }, { code: 'R', label: 'Reverse', cm: 1, price: { ...NO_PRICE, now: 900 } }], ...o,
+})
+const entry = (o: Partial<Entry> = {}): Entry => ({
+  id: 'e', card: 'pkm:base1-4', game: 'pkm', finish: 'N', qty: 1, lang: 'it', cond: 'NM', paid: 0, grade: '', note: '', added: 0, snap: card(), ...o,
+})
+
+describe('importi', () => {
+  it('legge i formati italiani e inglesi', () => {
+    expect(['12,50', '12.50', '€ 3', '1.234,5', '1.234', '', '1,234.50'].map(parseEur)).toEqual([1250, 1250, 300, 123450, 123400, 0, 123450])
+  })
+  it('variazione e probabilità', () => {
+    expect(change({ ...NO_PRICE, now: 150, d30: 100 })).toBeCloseTo(0.5)
+    expect(change({ ...NO_PRICE, now: 150 })).toBeNull()
+    expect(odds(1 / 70)).toBe('1 ogni 70')
+  })
+})
+
+describe('raccolte', () => {
+  const f = { ...EMPTY_PKM, dex: [6] }
+  it('trova il Pokémon anche quando compare solo nel disegno', () => {
+    const cameo = card({ dex: [25], cameo: [6] })
+    expect(pkmMatches(card(), 'base', f)).toBe(true)
+    expect(pkmMatches(cameo, 'base', f)).toBe(true)
+    expect(pkmMatches(cameo, 'base', { ...f, cameo: false })).toBe(false)
+  })
+  it('combina i filtri', () => {
+    expect(pkmMatches(card(), 'base', { ...f, to: '1998' })).toBe(false)
+    expect(pkmMatches(card(), 'base', { ...f, to: '1999' })).toBe(true)
+    expect(pkmMatches(card(), 'base', { ...f, min: 600 })).toBe(false)
+    expect(pkmMatches(card({ lang: 'ja' }), 'base', f)).toBe(false)
+    expect(pkmMatches(card(), 'base', { ...EMPTY_PKM, text: 'base chari' })).toBe(true)
+  })
+  it('calcola quanto manca e quanto si possiede', () => {
+    const other = card({ id: 'pkm:x-1' })
+    const a = progress([card(), other], 'card', [entry({ finish: 'R', qty: 2 })])
+    expect([a.total, a.have, a.ownedValue, a.missingCost]).toEqual([2, 1, 1800, 500])
+    const b = progress([card(), other], 'variant', [entry({ finish: 'R' })])
+    expect([b.total, b.have, b.ownedValue, b.missingCost]).toEqual([4, 1, 900, 1900])
+  })
+  it('scrive la ricerca Scryfall', () => {
+    expect(mtgQuery({ ...EMPTY_MTG, art: 'Squirrel', colors: ['G'], sets: ['blb', 'mh3'], max: 500 })).toBe('art:squirrel (set:blb or set:mh3) c>=G eur<=5 game:paper')
+    expect(mtgQuery(EMPTY_MTG)).toBe('')
+  })
+})
+
+describe('commander', () => {
+  it('slug EDHREC', () => {
+    expect(["Atraxa, Praetors' Voice", 'Éowyn, Shieldmaiden', 'Esika, God of the Tree // The Prismatic Bridge', 'K-9, Mark I'].map(edhrecSlug)).toEqual([
+      'atraxa-praetors-voice', 'eowyn-shieldmaiden', 'esika-god-of-the-tree', 'k-9-mark-i',
+    ])
+  })
+  it('stima il bracket dai Game Changer', () => {
+    const gc = new Set(['A', 'B', 'C', 'D'])
+    expect([[], ['A'], ['A', 'B', 'C', 'D']].map((d) => estimateBracket(d, gc).bracket)).toEqual([2, 3, 4])
+  })
+})
+
+describe('simulatore', () => {
+  const model: PackModel = {
+    cards: [
+      { ref: 'a', name: 'a', value: 100, rarity: 'c' },
+      { ref: 'b', name: 'b', value: 0, rarity: 'c' },
+      { ref: 'c', name: 'c', value: 1000, rarity: 'r' },
+      { ref: 'd', name: 'd', value: 200, rarity: 'r' },
+    ],
+    sheets: [
+      { name: 'comuni', dup: false, cards: [0, 1], weights: [1, 1] },
+      { name: 'rare', dup: false, cards: [2, 3], weights: [1, 9] },
+    ],
+    layouts: [{ weight: 1, picks: [[0, 2], [1, 1]] }],
+  }
+  it('non ripete carte nello stesso foglio e rispetta i pesi', () => {
+    const open = opener(model, seeded(7))
+    let top = 0
+    for (let i = 0; i < 20_000; i++) {
+      const p = open()
+      expect(new Set(p.slice(0, 2)).size).toBe(2)
+      if (p[2] === 2) top++
+    }
+    expect(top / 20_000).toBeCloseTo(0.1, 1)
+    expect([...expectedPerPack(model)]).toEqual([1, 1, 0.1, 0.9].map((x) => expect.closeTo(x)))
+  })
+  it('media simulata = valore atteso, quantili ordinati, soglia e commissioni applicate', () => {
+    const r = simulate(model, { packs: 10, runs: 4000, floor: 0, fee: 0, cost: 3800, seed: 1 })
+    expect(r.expected).toBeCloseTo(3800)
+    expect(r.mean / r.expected).toBeCloseTo(1, 1)
+    expect(r.p10).toBeLessThan(r.median)
+    expect(r.path).toHaveLength(10)
+    expect(r.bins.reduce((s, b) => s + b.share, 0)).toBeCloseTo(1)
+    expect(simulate(model, { packs: 10, runs: 50, floor: 300, fee: 0.1, cost: 0, seed: 1 }).expected).toBeCloseTo(900)
+  })
+  it('strumenti statistici', () => {
+    expect(quantile([0, 10], 0.5)).toBe(5)
+    expect(histogram([5, 5, 5]).reduce((s, b) => s + b.share, 0)).toBeCloseTo(1)
+    expect(chanceIn(1 / 36, 36)).toBeCloseTo(0.632, 2)
+  })
+  it('la busta Pokémon rispetta le frequenze pubblicate', () => {
+    const mk = (rarity: string, n: number) => Array.from({ length: n }, (_, i) => card({ id: `${rarity}${i}`, num: `${rarity}${i}`, name: `${rarity}${i}`, rarity }))
+    const set = [...mk('Common', 20), ...mk('Uncommon', 15), ...mk('Rare', 10), ...mk('Double rare', 8), ...mk('Ultra Rare', 9), ...mk('Illustration rare', 11), ...mk('Special illustration rare', 6), ...mk('Mega Hyper Rare', 1)]
+    const m = pokemonPack(set, RATES.me03)
+    const e = expectedPerPack(m)
+    const sum = (r: string) => m.cards.reduce((s, c, i) => s + (c.rarity === r ? e[i] : 0), 0)
+    expect(sum('Special illustration rare')).toBeCloseTo(0.0123)
+    expect(sum('Double rare')).toBeCloseTo(0.2097)
+    expect(e.reduce((a, b) => a + b, 0)).toBeCloseTo(10)
+    expect(opener(m, seeded(3))()).toHaveLength(10)
+  })
+})
+
+describe('importazione', () => {
+  it('CSV con virgolette e separatori diversi', () => {
+    expect(parseCsv('Name;Note\r\n"Sol ""x"" Ring";"a;b"\n')).toEqual([{ name: 'Sol "x" Ring', note: 'a;b' }])
+  })
+  it('ManaBox e liste di testo', () => {
+    const [m] = parseMagicImport('Name,Set code,Collector number,Foil,Quantity,Scryfall ID,Purchase price,Condition,Language\n"Atraxa, Voice",2XM,190,foil,3,abc,12.5,near_mint,it')
+    expect(m).toMatchObject({ name: 'Atraxa, Voice', set: '2xm', num: '190', finish: 'foil', qty: 3, scryfall: 'abc', paid: 1250, cond: 'NM', lang: 'it' })
+    const l = parseMagicImport('Commander\n1x Sol Ring (CMM) 396 *F*\n4 Forest\nBrainstorm')
+    expect(l.map((r) => [r.qty, r.name, r.set, r.num, r.finish])).toEqual([[1, 'Sol Ring', 'cmm', '396', 'foil'], [4, 'Forest', '', '', 'nonfoil'], [1, 'Brainstorm', '', '', 'nonfoil']])
+  })
+  it('esporta e reimporta', () => {
+    const csv = toCsv([entry({ note: 'a, "b"' })], () => 500)
+    expect(parseCsv(csv)[0]).toMatchObject({ name: 'Charizard', notes: 'a, "b"', 'market price': '5.00' })
+  })
+  it('etichette delle versioni', () => expect(variantLabel('R.pokeball')).toBe('Reverse Poké Ball'))
+})

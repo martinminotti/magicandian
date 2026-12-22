@@ -1,0 +1,63 @@
+name: Dati e pubblicazione
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '20 4 * * *' # dopo il listino notturno di Cardmarket
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pubblica
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      pages: ${{ steps.pages.outputs.on }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - name: Scarica prezzi, cataloghi, buste e mazzi
+        run: npm run data
+        env:
+          TOPDECK_API_KEY: ${{ secrets.TOPDECK_API_KEY }}
+      - run: npm run build
+      - name: GitHub Pages è attivo?
+        id: pages
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/pages" >/dev/null 2>&1; then echo "on=yes" >> "$GITHUB_OUTPUT"
+          else echo "::notice::Attiva Pages in Settings → Pages → Source: GitHub Actions, poi rilancia questo workflow."; fi
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: dist }
+  publish:
+    needs: build
+    if: needs.build.outputs.pages == 'yes'
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: '${{ steps.d.outputs.page_url }}' }
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4
+  dal-vivo:
+    needs: build
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with: { name: github-pages }
+      - run: mkdir -p dist && tar -xf artifact.tar -C dist
+      - name: Prova con i servizi veri
+        run: node tests/live.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: schermate, path: live }
