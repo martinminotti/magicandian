@@ -4,6 +4,7 @@ import { bestPrice, priceOf } from '../domain/filters'
 import { db, HOUR, today, uid } from './db'
 import { basePrice, cardmarketUrl, forgetFiles, loadSealed, type SealedItem } from './files'
 import { forgetPokemon, loadPokemon } from './pokemon'
+import { forgetYgo, loadYgo } from './yugioh'
 import { collection, forgetGuide, type Identifier } from './scryfall'
 import { getSettings, setSettings } from '../ui/hooks'
 
@@ -83,7 +84,7 @@ export const setQty = (id: string, qty: number) => (qty > 0 ? db.entries.update(
 export async function snapshot() {
   const entries = await db.entries.toArray()
   const sum = (g: Game) => entries.reduce((s, e) => s + (e.game === g ? worth(e) : 0), 0)
-  if (entries.length || (await db.days.count())) await db.days.put({ day: today(), mtg: sum('mtg'), pkm: sum('pkm'), paid: entries.reduce((s, e) => s + e.paid * e.qty, 0) })
+  if (entries.length || (await db.days.count())) await db.days.put({ day: today(), mtg: sum('mtg'), pkm: sum('pkm'), ygo: sum('ygo'), paid: entries.reduce((s, e) => s + e.paid * e.qty, 0) })
 }
 
 export const cardWatchId = (card: Card, finish: string) => `${card.id}#${finish}`
@@ -95,6 +96,7 @@ export async function refreshPrices(force = false): Promise<{ updated: number; m
   if (force) {
     forgetFiles()
     forgetPokemon()
+    forgetYgo()
     forgetGuide()
   }
   const [entries, watch, decks] = await Promise.all([db.entries.toArray(), db.watch.toArray(), db.decks.toArray()])
@@ -106,6 +108,11 @@ export async function refreshPrices(force = false): Promise<{ updated: number; m
   if (pkm.length) {
     const cat = await loadPokemon(pkm.some((c) => c.lang === 'ja'))
     for (const c of pkm) if (cat.byId.has(c.id)) fresh.set(c.id, cat.byId.get(c.id)!)
+  }
+  const ygo = cards.filter((c) => c.game === 'ygo')
+  if (ygo.length) {
+    const cat = await loadYgo()
+    for (const c of ygo) if (cat.byId.has(c.id)) fresh.set(c.id, cat.byId.get(c.id)!)
   }
   // Si rilegge dentro la transazione: nel frattempo quantità e mazzi possono essere cambiati.
   await db.transaction('rw', db.entries, db.decks, async () => {

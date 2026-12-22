@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { readCatalog, dexNames } from './tcgdex.mjs'
+import { magicBans } from './bans.mjs'
 import { formatLibrary } from './formatlibrary.mjs'
 import { buildYgo, loadImages, loadYgo } from './ygo.mjs'
 import { priceGuide, pricesFor, sealed, singles } from './cardmarket.mjs'
@@ -97,6 +98,9 @@ await optional('Yu-Gi-Oh', async () => {
   const images = await optional('Immagini Yu-Gi-Oh', () => loadImages(raw, fl?.used ?? new Set(), resolve('.cache/ygo-img'), join(OUT, 'ygo-img'), Number(process.env.IMG_BUDGET ?? 0)), [])
   save('ygo.json', { ...catalog, images })
 }, null)
+
+const bans = await optional('Bandi Magic', () => magicBans(resolve('.cache/bans')), { events: [] })
+save('mtg-bans.json', bans)
 
 const byCm = new Map(pkm.sets.filter((s) => s.cm).map((s) => [s.cm, s.id]))
 for (const it of sealedOut.pkm) it.s = byCm.get(it.e)

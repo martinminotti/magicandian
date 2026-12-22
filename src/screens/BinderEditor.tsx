@@ -1,18 +1,20 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useState } from 'react'
-import { filterPokemon, isBlank } from '../data/binders'
+import { filterPokemon, filterYgo, isBlank } from '../data/binders'
 import { db, uid } from '../data/db'
 import { KINDS, loadDex, loadPokemon, sprite, TYPES, typeInfo } from '../data/pokemon'
 import { loadMtgSets, search } from '../data/scryfall'
+import { ATTRIBUTES, loadYgo, raceLabel, YGO_KINDS } from '../data/yugioh'
 import { bestPrice, fold, mtgQuery } from '../domain/filters'
+import { isBlankYgo } from '../domain/ygo'
 import { eurRound, int } from '../domain/money'
-import { EMPTY_MTG, EMPTY_PKM, type Binder, type Game, type MtgFilter, type PkmFilter } from '../domain/types'
+import { EMPTY_MTG, EMPTY_PKM, EMPTY_YGO, GAMES, type Binder, type Game, type MtgFilter, type PkmFilter, type YgoFilter } from '../domain/types'
 import { rarityLabel } from '../domain/variants'
 import { CardImage } from '../ui/cards'
 import { useAsync, useDebounced } from '../ui/hooks'
 import { Chip, MoneyField, Picker, SearchField, Segmented, Sheet, Toggle, type Option } from '../ui/kit'
 
-const blank = (game: Game): Binder => ({ id: uid(), game, name: '', include: [], exclude: [], goal: 'card', added: Date.now(), cover: '', ...(game === 'pkm' ? { pkm: EMPTY_PKM } : { mtg: EMPTY_MTG }) })
+const blank = (game: Game): Binder => ({ id: uid(), game, name: '', include: [], exclude: [], goal: 'card', added: Date.now(), cover: '', ...(game === 'pkm' ? { pkm: EMPTY_PKM } : game === 'ygo' ? { ygo: EMPTY_YGO } : { mtg: EMPTY_MTG }) })
 
 export function BinderEditor(p: { open: boolean; onClose: () => void; onSaved?: (id: string) => void; binder?: Binder }) {
   const [b, set] = useState<Binder>(() => p.binder ?? blank('pkm'))
@@ -21,7 +23,7 @@ export function BinderEditor(p: { open: boolean; onClose: () => void; onSaved?: 
     if (p.open) set(p.binder ? structuredClone(p.binder) : blank('pkm'))
   }, [p.open, p.binder])
   const name = b.name.trim() || auto
-  const ready = b.game === 'pkm' ? !isBlank(b.pkm!) || b.include.length > 0 : !!mtgQuery(b.mtg!) || b.include.length > 0
+  const ready = b.game === 'pkm' ? !isBlank(b.pkm!) || b.include.length > 0 : b.game === 'ygo' ? !isBlankYgo(b.ygo!) || b.include.length > 0 : !!mtgQuery(b.mtg!) || b.include.length > 0
   const save = async () => {
     await db.binders.put({ ...b, name: name || 'Raccolta' })
     p.onClose()
@@ -30,9 +32,11 @@ export function BinderEditor(p: { open: boolean; onClose: () => void; onSaved?: 
   return (
     <Sheet open={p.open} onClose={p.onClose} title={p.binder ? 'Modifica raccolta' : 'Nuova raccolta'} wide foot={<button className="btn primary" disabled={!ready} onClick={save}>{p.binder ? 'Salva' : 'Crea raccolta'}</button>}>
       <div className="stack" style={{ gap: '1.25rem' }}>
-        {!p.binder && <Segmented label="Gioco" value={b.game} onChange={(g) => set(blank(g))} options={[{ id: 'pkm', label: 'Pokémon' }, { id: 'mtg', label: 'Magic' }]} />}
+        {!p.binder && <Segmented label="Gioco" value={b.game} onChange={(g) => set(blank(g))} options={GAMES} />}
         {b.game === 'pkm' ? (
           <PokemonFilters f={b.pkm!} onChange={(pkm) => set({ ...b, pkm })} onName={setAuto} exclude={b.exclude} />
+        ) : b.game === 'ygo' ? (
+          <YgoFilters f={b.ygo!} onChange={(ygo) => set({ ...b, ygo })} onName={setAuto} exclude={b.exclude} />
         ) : (
           <MagicFilters f={b.mtg!} onChange={(mtg) => set({ ...b, mtg })} onName={setAuto} />
         )}
@@ -41,8 +45,8 @@ export function BinderEditor(p: { open: boolean; onClose: () => void; onSaved?: 
             Nome
             <input value={b.name} placeholder={auto || 'Dai un nome alla raccolta'} onChange={(e) => set({ ...b, name: e.target.value })} />
           </label>
-          <Segmented label="Cosa conta come completa" value={b.goal} onChange={(goal) => set({ ...b, goal })} options={[{ id: 'card', label: 'Una copia per carta' }, { id: 'variant', label: 'Ogni versione' }]} />
-          <p className="small muted">{b.goal === 'card' ? 'Va bene qualunque versione: normale, holo o reverse.' : 'Normale, holo, reverse e foil contano separatamente.'}</p>
+          {!(b.game === 'ygo' && !b.ygo!.prints) && <><Segmented label="Cosa conta come completa" value={b.goal} onChange={(goal) => set({ ...b, goal })} options={[{ id: 'card', label: 'Una copia per carta' }, { id: 'variant', label: 'Ogni versione' }]} />
+          <p className="small muted">{b.goal === 'card' ? b.game === 'ygo' ? 'Va bene qualunque rarità.' : 'Va bene qualunque versione: normale, holo o reverse.' : b.game === 'ygo' ? 'Ogni rarità conta separatamente.' : 'Normale, holo, reverse e foil contano separatamente.'}</p></>}
         </div>
       </div>
     </Sheet>
@@ -150,6 +154,73 @@ function PokemonFilters({ f, onChange, onName, exclude }: { f: PkmFilter; onChan
       {(['sets', 'series', 'rarities', 'artists'] as const).map((k) => (
         <Picker key={k} open={which === k} onClose={() => setWhich(null)} title={{ sets: 'Set', series: 'Serie', rarities: 'Rarità', artists: 'Illustratore' }[k]} options={options[k]} value={f[k]} onChange={(v) => patch({ [k]: v })} />
       ))}
+    </>
+  )
+}
+
+function YgoFilters({ f, onChange, onName, exclude }: { f: YgoFilter; onChange: (f: YgoFilter) => void; onName: (s: string) => void; exclude: string[] }) {
+  const cat = useAsync(loadYgo, [])
+  const [q, setQ] = useState('')
+  const [which, setWhich] = useState<'sets' | 'rarities' | 'races' | null>(null)
+  const owned = useLiveQuery(async () => new Set((await db.entries.where('game').equals('ygo').toArray()).map((e) => (f.prints ? e.card : e.snap.name))), [f.prints])
+  const patch = (x: Partial<YgoFilter>) => onChange({ ...f, ...x })
+  const flip = (k: 'kinds' | 'attributes' | 'archetypes', v: string) => patch({ [k]: f[k].includes(v) ? f[k].filter((x) => x !== v) : [...f[k], v] })
+  const debounced = useDebounced(f, 120)
+  const hits = useMemo(() => (cat.data ? filterYgo(cat.data, debounced).filter((c) => !exclude.includes(c.id)) : []), [cat.data, debounced, exclude])
+  const cost = hits.reduce((s, c) => s + (owned?.has(f.prints ? c.id : c.name) ? 0 : bestPrice(c)), 0)
+  const found = useMemo(() => {
+    const w = fold(q)
+    return w && cat.data ? cat.data.archetypes.filter((a) => fold(a).includes(w) && !f.archetypes.includes(a)).sort((a, b) => Number(!fold(a).startsWith(w)) - Number(!fold(b).startsWith(w))).slice(0, 12) : []
+  }, [q, cat.data, f.archetypes])
+  const auto = [f.archetypes.join(', '), f.text, f.sets.join(', '), f.races.map(raceLabel).join(', '), f.rarities.map(rarityLabel).join(', ')].filter(Boolean).slice(0, 2).join(' · ')
+  useEffect(() => onName(auto), [auto, onName])
+  const options = useMemo(
+    () => ({
+      sets: (cat.data?.sets ?? []).map((s) => ({ id: s.id, label: s.name, hint: `${s.code}${s.date ? `, ${s.date.slice(0, 4)}` : ''}, ${s.count} carte` })),
+      rarities: (cat.data?.rarities ?? []).map((id) => ({ id, label: rarityLabel(id), hint: rarityLabel(id) === id ? undefined : id })),
+      races: (cat.data?.races ?? []).map((id) => ({ id, label: raceLabel(id) })),
+    }),
+    [cat.data],
+  )
+  const text = (k: 'sets' | 'rarities' | 'races', all: string) => (!f[k].length ? all : f[k].length <= 2 ? f[k].map((v) => options[k].find((o) => o.id === v)?.label ?? v).join(', ') : `${f[k].length} scelti`)
+  return (
+    <>
+      <div className="stack">
+        <h3 style={{ fontSize: '1.0625rem', fontWeight: 660 }}>Quale archetipo?</h3>
+        <SearchField value={q} onChange={setQ} placeholder="Dark Magician, Blackwing, HERO…" />
+        {(f.archetypes.length > 0 || found.length > 0) && <div className="chips wrap">{[...f.archetypes, ...found].map((a) => <Chip key={a} on={f.archetypes.includes(a)} onClick={() => (flip('archetypes', a), setQ(''))}>{a}</Chip>)}</div>}
+        {q && cat.data && !found.length && <p className="small muted">Nessun archetipo con questo nome. Sono in inglese.</p>}
+      </div>
+      <div className="stack">
+        <h3 style={{ fontSize: '1.0625rem', fontWeight: 660 }}>Altri filtri</h3>
+        <div className="chips wrap">{ATTRIBUTES.map((t) => <Chip key={t.id} on={f.attributes.includes(t.id)} onClick={() => flip('attributes', t.id)}><i className="dot" style={{ background: t.color }} />{t.it}</Chip>)}</div>
+        <div className="chips wrap">{YGO_KINDS.map((k) => <Chip key={k} on={f.kinds.includes(k)} onClick={() => flip('kinds', k)}>{k}</Chip>)}</div>
+        <div className="list">
+          <Row label="Set" value={text('sets', 'Tutti')} onClick={() => setWhich('sets')} />
+          <Row label="Rarità" value={text('rarities', 'Tutte')} onClick={() => setWhich('rarities')} />
+          <Row label="Tipo di mostro" value={text('races', 'Tutti')} onClick={() => setWhich('races')} />
+        </div>
+        <div className="two">
+          <label className="field">Dall'anno<input inputMode="numeric" maxLength={4} placeholder="2002" value={f.from} onChange={(e) => patch({ from: e.target.value.replace(/\D/g, '') })} /></label>
+          <label className="field">All'anno<input inputMode="numeric" maxLength={4} placeholder="Oggi" value={f.to} onChange={(e) => patch({ to: e.target.value.replace(/\D/g, '') })} /></label>
+          <MoneyField label="Prezzo minimo" value={f.min} onChange={(min) => patch({ min })} />
+          <MoneyField label="Prezzo massimo" value={f.max} onChange={(max) => patch({ max })} />
+        </div>
+        <label className="field">Parole nel nome<input value={f.text} placeholder="in italiano o in inglese" onChange={(e) => patch({ text: e.target.value })} /></label>
+        <Toggle on={f.prints} onChange={(prints) => patch({ prints })} label="Conta ogni ristampa" hint="Spento: basta una stampa qualsiasi di ogni carta" />
+      </div>
+      <div className="felt" style={{ padding: '1.1rem' }} aria-live="polite">
+        {cat.error ? cat.error : !cat.data ? 'Carico il catalogo…' : !hits.length ? (
+          <span className="muted">{isBlankYgo(f) ? 'Scegli un archetipo o un filtro: qui vedi subito quante carte sono.' : 'Nessuna carta con questi filtri.'}</span>
+        ) : (
+          <>
+            <div style={{ fontSize: '1.375rem', fontWeight: 700, letterSpacing: '-0.02em' }} className="num">{int(hits.length)} {hits.length === 1 ? 'carta' : 'carte'}</div>
+            <div className="muted small">{cost ? `Per averle tutte servono circa ${eurRound(cost)}` : 'Nessuna spesa prevista'}</div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '0.5rem', marginTop: '0.9rem' }}>{hits.slice(0, 6).map((c) => <CardImage key={c.id} card={c} />)}</div>
+          </>
+        )}
+      </div>
+      {(['sets', 'rarities', 'races'] as const).map((k) => <Picker key={k} open={which === k} onClose={() => setWhich(null)} title={{ sets: 'Set', rarities: 'Rarità', races: 'Tipo di mostro' }[k]} options={options[k]} value={f[k]} onChange={(v) => patch({ [k]: v })} />)}
     </>
   )
 }

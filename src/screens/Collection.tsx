@@ -7,8 +7,9 @@ import { refreshPrices, snapshot, valueOf, worth } from '../data/collection'
 import { db } from '../data/db'
 import { matchesText } from '../domain/filters'
 import { change, eur, eurRound, int } from '../domain/money'
-import { CONDITIONS, LANGUAGE_LABEL, type Entry, type Game } from '../domain/types'
+import { CONDITIONS, GAMES, LANGUAGE_LABEL, type Entry, type Game } from '../domain/types'
 import { isShiny, rarityLabel } from '../domain/variants'
+import { Risers } from './Rising'
 import { CardImage, CardTile, useOpenCard } from '../ui/cards'
 import { Trend } from '../ui/charts'
 import { useSession, useSettings } from '../ui/hooks'
@@ -121,14 +122,14 @@ export function Collection() {
         <Start />
       ) : (
         <>
-          <Movers entries={inGame} />
+          <Risers entries={inGame} fallback={<Movers entries={inGame} />} />
           <section className="section">
             <div className="title">
               <h2>Le tue carte</h2>
               <span className="small muted num">{int(list.reduce((s, e) => s + e.qty, 0))} carte, {eur(list.reduce((s, e) => s + worth(e), 0))}</span>
             </div>
             <div className="stack" style={{ marginBottom: '1.1rem' }}>
-              <Segmented label="Gioco" value={game} onChange={(g) => (setGame(g), setF(EMPTY))} options={[{ id: 'all', label: 'Tutte' }, { id: 'pkm', label: 'Pokémon' }, { id: 'mtg', label: 'Magic' }]} />
+              <Segmented label="Gioco" value={game} onChange={(g) => (setGame(g), setF(EMPTY))} options={[{ id: 'all', label: 'Tutte' }, ...GAMES]} />
               <div className="row">
                 <div className="grow"><SearchField value={q} onChange={setQ} placeholder="Nome, set, artista, nota" /></div>
                 <button className={`icon-btn ${active ? 'on' : ''}`} aria-label={active ? `Filtri, ${active} attivi` : 'Filtri'} onClick={() => setPanel(true)}><SlidersHorizontal /></button>
@@ -204,7 +205,7 @@ function Hero({ entries, game }: { entries: Entry[]; game: 'all' | Game }) {
   }
   const top = useMemo(() => [...new Map([...entries].sort((a, b) => valueOf(b) - valueOf(a)).map((e) => [e.card, e])).values()].slice(0, 5), [entries])
   const order = [3, 1, 0, 2, 4].filter((i) => i < top.length)
-  const points = days.map((d) => ({ label: new Date(`${d.day}T12:00`).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }), value: game === 'all' ? d.mtg + d.pkm : d[game] }))
+  const points = days.map((d) => ({ label: new Date(`${d.day}T12:00`).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }), value: game === 'all' ? d.mtg + d.pkm + (d.ygo ?? 0) : (d[game] ?? 0) }))
   return (
     <section className="felt hero" aria-label="Valore della collezione">
       <div>
@@ -279,7 +280,7 @@ const Start = () => (
     <div className="list">
       {[
         ['/raccolte', 'Parti da un Pokémon o da un set', 'Scegli cosa collezioni e tocca le carte che hai già'],
-        ['/prezzi', 'Cerca una carta', 'Magic e Pokémon, con il prezzo europeo'],
+        ['/prezzi', 'Cerca una carta', 'Magic, Pokémon e Yu-Gi-Oh!, con il prezzo europeo'],
         ['/impostazioni', 'Importa la tua lista', 'Da ManaBox, Moxfield, Archidekt o un semplice elenco'],
       ].map(([to, t, s]) => (
         <Link key={to} href={to} className="item">

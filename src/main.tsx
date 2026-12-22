@@ -3,7 +3,7 @@ import { motion } from 'motion/react'
 import { ChartCandlestick, LibraryBig, PackageOpen, Shapes, Swords } from 'lucide-react'
 import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Link, Route, Router, Switch, useLocation } from 'wouter'
+import { Link, Redirect, Route, Router, Switch, useLocation } from 'wouter'
 import { useHashLocation } from 'wouter/use-hash-location'
 import { refreshPrices } from './data/collection'
 import { pruneCache } from './data/db'
@@ -12,20 +12,24 @@ import { Binders } from './screens/Binders'
 import { Collection } from './screens/Collection'
 import { Commander } from './screens/Commander'
 import { Commanders } from './screens/Commanders'
+import { Competitive } from './screens/Competitive'
 import { DeckScreen } from './screens/Deck'
 import { Opening } from './screens/Opening'
 import { Prices } from './screens/Prices'
+import { Rising } from './screens/Rising'
+import { YgoArchetype, YgoCardPage, YgoFormats } from './screens/Yugioh'
 import { SettingsScreen } from './screens/Settings'
+import type { Game } from './domain/types'
 import './style.css'
 import { CardSheetProvider } from './ui/cards'
 import { spring, ToastProvider } from './ui/kit'
 
 const TABS = [
-  { to: '/', label: 'Collezione', icon: LibraryBig, match: /^\/(impostazioni)?$/ },
+  { to: '/', label: 'Collezione', icon: LibraryBig, match: /^\/(impostazioni|crescita)?$/ },
   { to: '/raccolte', label: 'Raccolte', icon: Shapes, match: /^\/(raccolte|set|mazzi)/ },
   { to: '/prezzi', label: 'Prezzi', icon: ChartCandlestick, match: /^\/prezzi/ },
   { to: '/apertura', label: 'Apertura', icon: PackageOpen, match: /^\/apertura/ },
-  { to: '/commander', label: 'Commander', icon: Swords, match: /^\/commander/ },
+  { to: '/competitivo', label: 'Competitivo', icon: Swords, match: /^\/(competitivo|commander|carta)/ },
 ]
 
 const scroll = new Map<string, number>()
@@ -61,11 +65,18 @@ function App() {
           <Route path="/" component={Collection} />
           <Route path="/raccolte" component={Binders} />
           <Route path="/raccolte/:id">{(p) => <BinderScreen key={p.id} id={p.id} />}</Route>
-          <Route path="/set/:game/:set">{(p) => <BinderScreen key={p.set} game={p.game as 'mtg' | 'pkm'} set={decodeURIComponent(p.set)} />}</Route>
+          <Route path="/set/:game/:set">{(p) => <BinderScreen key={p.set} game={p.game as Game} set={decodeURIComponent(p.set)} />}</Route>
           <Route path="/mazzi/:id">{(p) => <DeckScreen key={p.id} id={p.id} />}</Route>
           <Route path="/prezzi" component={Prices} />
           <Route path="/apertura" component={Opening} />
-          <Route path="/commander" component={Commanders} />
+          <Route path="/crescita" component={Rising} />
+          <Route path="/competitivo" component={Competitive} />
+          <Route path="/competitivo/commander" component={Commanders} />
+          <Route path="/competitivo/commander/:name">{(p) => <Commander key={p.name} name={decodeURIComponent(p.name)} />}</Route>
+          <Route path="/competitivo/ygo/:view">{(p) => <YgoFormats view={p.view} />}</Route>
+          <Route path="/competitivo/ygo/:format/:type">{(p) => <YgoArchetype key={p.format + p.type} format={p.format} type={decodeURIComponent(p.type)} />}</Route>
+          <Route path="/carta/:kid">{(p) => <YgoCardPage key={p.kid} kid={Number(p.kid)} />}</Route>
+          <Route path="/commander"><Redirect to="/competitivo/commander" replace /></Route>
           <Route path="/commander/:name">{(p) => <Commander key={p.name} name={decodeURIComponent(p.name)} />}</Route>
           <Route path="/impostazioni" component={SettingsScreen} />
           <Route component={Collection} />

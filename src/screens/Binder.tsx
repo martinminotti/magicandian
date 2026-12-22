@@ -7,9 +7,10 @@ import { appraiser } from '../data/collection'
 import { db } from '../data/db'
 import { loadPokemon } from '../data/pokemon'
 import { loadMtgSets, search } from '../data/scryfall'
-import { matchesText, progress } from '../domain/filters'
+import { loadYgo } from '../data/yugioh'
+import { countsAnyPrint, matchesText, progress } from '../domain/filters'
 import { eur, eurRound, int } from '../domain/money'
-import { EMPTY_MTG, EMPTY_PKM, type Binder, type Card, type Game } from '../domain/types'
+import { EMPTY_MTG, EMPTY_PKM, EMPTY_YGO, type Binder, type Card, type Game } from '../domain/types'
 import { CardImage, CardTile, TileSkeletons } from '../ui/cards'
 import type { Valuation } from '../domain/value'
 import { setSettings, useAsync, useDebounced, useSession, useSettings } from '../ui/hooks'
@@ -27,6 +28,7 @@ export function BinderScreen({ id, game, set }: { id?: string; game?: Game; set?
     if (!game || !set) return null
     const base = { id: '', game, include: [], exclude: [], added: 0, cover: '' }
     if (game === 'mtg') return { ...base, goal: 'card', name: (await loadMtgSets()).find((s) => s.code === set)?.name ?? set, mtg: { ...EMPTY_MTG, sets: [set] } }
+    if (game === 'ygo') return { ...base, goal: 'card', name: (await loadYgo()).bySet.get(set)?.name ?? set, ygo: { ...EMPTY_YGO, sets: [set], prints: true } }
     const en = (await loadPokemon()).bySet.get(set)
     const s = en ?? (await loadPokemon(true)).bySet.get(set)
     return { ...base, goal: 'card', name: s?.name ?? set, pkm: { ...EMPTY_PKM, sets: [set], japanese: !en } }
@@ -41,7 +43,7 @@ function Inside({ b, official, setKey }: { b: Binder; official: boolean; setKey:
   const [, go] = useLocation()
   const toast = useToast()
   const [load, setLoad] = useState<[number, number] | null>(null)
-  const cards = useAsync(() => binderCards(b, (n, t) => setLoad([n, t])), [JSON.stringify(b.pkm ?? b.mtg), b.include.join(), b.exclude.join()], true)
+  const cards = useAsync(() => binderCards(b, (n, t) => setLoad([n, t])), [JSON.stringify(b.pkm ?? b.mtg ?? b.ygo), b.include.join(), b.exclude.join()], true)
   const entries = useLiveQuery(() => db.entries.where('game').equals(b.game).toArray(), [b.game])
   const [view, setView] = useSession<'all' | 'missing' | 'owned'>(`b.view.${b.id || b.name}`, 'all')
   const [goal, setGoal] = useState(b.goal)
@@ -60,7 +62,7 @@ function Inside({ b, official, setKey }: { b: Binder; official: boolean; setKey:
     setSettings({ setValue: v ? { ...rest, [setKey]: v } : rest })
   }
   const effective = official ? goal : b.goal
-  const p = useMemo(() => (cards.data && entries ? progress(cards.data, effective, entries, appraiser(value, coef)) : null), [cards.data, entries, effective, value, coef])
+  const p = useMemo(() => (cards.data && entries ? progress(cards.data, effective, entries, appraiser(value, coef), countsAnyPrint(b)) : null), [cards.data, entries, effective, value, coef])
   const list = useMemo(() => {
     if (!p) return []
     const l = p.slots.filter((s) => (view === 'all' || (view === 'owned') === s.owned > 0) && (!q || matchesText(`${s.card.name} ${s.card.alt} ${s.card.setName} ${s.card.num}`, q)))
@@ -152,11 +154,11 @@ function Inside({ b, official, setKey }: { b: Binder; official: boolean; setKey:
 }
 
 export function useCardSearch(game: Game, text: string) {
-  const q = useDebounced(text.trim(), game === 'pkm' ? 120 : 450)
+  const q = useDebounced(text.trim(), game === 'mtg' ? 450 : 120)
   return useAsync(async (): Promise<{ cards: Card[]; total: number }> => {
     if (q.length < 2) return { cards: [], total: 0 }
     if (game === 'mtg') return search(`${q} game:paper`, 1, { unique: 'prints', order: 'released' })
-    const cards = (await loadPokemon()).cards.filter((c) => matchesText(`${c.name} ${c.alt} ${c.setName} ${c.num} ${c.artist}`, q))
+    const cards = (game === 'ygo' ? await loadYgo() : await loadPokemon()).cards.filter((c) => matchesText(`${c.name} ${c.alt} ${c.setName} ${c.num} ${c.artist}`, q))
     return { cards, total: cards.length }
   }, [game, q], true)
 }

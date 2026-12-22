@@ -7,7 +7,7 @@ import { db } from '../data/db'
 import { cardmarketUrl, loadSealed, type SealedItem } from '../data/files'
 import { bestPrice, matchesText } from '../domain/filters'
 import { change, eur, int, priceText } from '../domain/money'
-import type { Card, Game } from '../domain/types'
+import { GAMES, type Card, type Game } from '../domain/types'
 import { CardImage, CardTile, useOpenCard, useOwned } from '../ui/cards'
 import { useAsync, useDebounced, useSession } from '../ui/hooks'
 import { Chip, Delta, Empty, Failed, MoneyField, SearchField, Segmented, Sheet, useIncremental, useToast } from '../ui/kit'
@@ -26,8 +26,8 @@ export function Prices() {
         <Segmented label="Cosa cerchi" value={what} onChange={setWhat} options={[{ id: 'cards', label: 'Carte' }, { id: 'sealed', label: 'Box e buste' }, { id: 'watch', label: 'Seguiti' }]} />
         {what !== 'watch' && (
           <>
-            <SearchField value={q} onChange={setQ} placeholder={what === 'cards' ? (game === 'pkm' ? 'Charizard 151, Pikachu 25…' : 'Sol Ring, Black Lotus…') : 'Nome del set o del prodotto'} />
-            <Segmented label="Gioco" value={game} onChange={setGame} options={[{ id: 'pkm', label: 'Pokémon' }, { id: 'mtg', label: 'Magic' }]} />
+            <SearchField value={q} onChange={setQ} placeholder={what === 'cards' ? { pkm: 'Charizard 151, Pikachu 25…', mtg: 'Sol Ring, Black Lotus…', ygo: 'Mago Nero, LOB-EN001…' }[game] : 'Nome del set o del prodotto'} />
+            <Segmented label="Gioco" value={game} onChange={setGame} options={GAMES} />
           </>
         )}
       </div>

@@ -90,7 +90,9 @@ await check('apertura pokemon', async () => {
   return `${await page.locator('.panel.row b').first().innerText()}: ${await page.locator('.verdict').innerText().then((t) => t.replace(/\n/g, ' '))} / ${await page.locator('.cols .chip').allInnerTexts().then((t) => t.join(' ').replace(/\n/g, ' '))}`
 })
 await check('commander', async () => {
-  await go('/commander')
+  await go('/competitivo')
+  await page.getByRole('button', { name: 'Magic' }).click()
+  await page.getByText('Studia un Commander').click()
   await page.locator('.grid img.in').first().waitFor({ timeout: 20_000 })
   await page.locator('.grid a').first().click()
   await page.locator('.hscroll img.in').first().waitFor({ timeout: 20_000 })
@@ -146,6 +148,93 @@ await check('cerca nel mazzo', async () => {
   await page.getByRole('dialog').getByRole('button', { name: /^Metti/ }).first().waitFor({ timeout: 20_000 })
   await page.getByRole('dialog').getByRole('button', { name: /^Metti/ }).first().click()
   return page.getByRole('button', { name: /^Fatto/ }).innerText()
+})
+await check('dati yu-gi-oh', async () => {
+  const cat = J('ygo.json')
+  const prices = Object.keys(J('ygo-prices.json').p).length
+  const { formats, banlists } = J('ygo-formats.json')
+  need(cat.cards.length > 12_000 && prices > 25_000, `pochi dati: ${cat.cards.length} carte, ${prices} prezzi`)
+  need(formats.some((f) => f.n === 'Goat') && formats.some((f) => f.n === 'Edison'), 'mancano Goat o Edison')
+  // I mazzi piazzati devono rispettare le regole che l'app applica: è la controprova di banned list e date.
+  const info = new Map(cat.cards.map((c) => [c[0], { n: c[1], d: c[10] }]))
+  let decks = 0
+  const odd = {}
+  for (const f of formats) {
+    const b = banlists[f.b]
+    if (!b || ['Genesys', 'Traditional'].includes(f.n)) continue
+    const cap = new Map([...b.s.map((x) => [x, 2]), ...b.l.map((x) => [x, 1]), ...b.f.map((x) => [x, 0])])
+    for (const t of J(`ygo/${f.s}.json`).types)
+      for (const d of t.decks) {
+        decks++
+        const n = new Map()
+        for (const id of d.y.flat()) n.set(id, (n.get(id) ?? 0) + 1)
+        for (const [id, q] of n) {
+          const x = info.get(id)
+          const why = !x ? `ignota ${id}` : q > (cap.get(id) ?? 3) ? `${q}x ${x.n}` : f.d && (!x.d || x.d > f.d) ? `${x.n} ${x.d}` : ''
+          if (why) odd[`${f.n}: ${why}`] = (odd[`${f.n}: ${why}`] ?? 0) + 1
+        }
+      }
+  }
+  const list = Object.entries(odd).sort((a, b) => b[1] - a[1])
+  console.log(`  irregolarità in ${decks} mazzi: ${list.length} — ${list.slice(0, 25).map(([k, v]) => `${k} (${v})`).join(' | ')}`)
+  for (const s of ['goat', 'edison', 'advanced']) {
+    const m = J(`ygo/${s}.json`)
+    console.log(`  ${m.n}: ${m.types.slice(0, 8).map((t) => `${t.n} ${t.k}${t.sum ? '*' : ''}/${t.decks.length}`).join(', ')}`)
+  }
+  console.log('  LOB:', cat.cards.filter((c) => ['Blue-Eyes White Dragon', 'Dark Magician'].includes(c[1])).flatMap((c) => c[12].filter((p) => /^LOB/.test(p[1])).map((p) => `${c[1]} ${p[1]} ${cat.sets[p[0]].n} ${p[2].map(([r, cm]) => `${cat.rarities[r]}=${(J('ygo-prices.json').p[cm]?.[0] ?? 0) / 100}`)}`)).join(' | '))
+  return `${cat.cards.length} carte, ${prices} prezzi, ${formats.length} formati, ${decks} mazzi, ${cat.images.length} immagini, ${J('sealed.json').ygo.length} sigillati`
+})
+await check('archetipi yu-gi-oh', async () => {
+  await go('/competitivo')
+  await page.getByRole('button', { name: 'Yu-Gi-Oh!' }).click()
+  await page.getByText('Archetipi per formato').click()
+  await page.locator('.grid .tile').first().waitFor({ timeout: 30_000 })
+  const names = await page.locator('.grid .name').allInnerTexts()
+  await page.locator('.grid .tile').first().click()
+  await page.getByText('Main Deck').first().waitFor({ timeout: 15_000 })
+  return `${names.slice(0, 5).join(', ')}; ${await images()} immagini`
+})
+await check('mazzo top yu-gi-oh', async () => {
+  await page.getByRole('button', { name: /^Mazzi top/ }).click()
+  await page.locator('.list .item').first().click()
+  await page.getByText('Salva nei miei mazzi').click()
+  await page.getByText(/Mazzo valido in/).waitFor({ timeout: 15_000 })
+  return page.locator('.summary').innerText().then((t) => t.replace(/\n/g, ' '))
+})
+await check('banned list goat', async () => {
+  await go('/competitivo/ygo/banlist')
+  await page.locator('.item').first().click()
+  await page.getByRole('dialog').getByRole('searchbox').fill('goat')
+  await page.getByRole('dialog').locator('.item').first().click()
+  await page.getByText('Vietate', { exact: true }).waitFor({ timeout: 15_000 })
+  return (await page.locator('.section .title').allInnerTexts()).join(', ').replace(/\n/g, ' ')
+})
+await check('mazzo medio yu-gi-oh', async () => {
+  await go('/competitivo/ygo/archetipi')
+  await page.locator('.grid .tile').first().click()
+  await page.getByRole('button', { name: 'Mazzo medio' }).click()
+  await page.getByText('Mazzo intero').waitFor({ timeout: 15_000 })
+  return page.locator('.panel.facts').innerText().then((t) => t.replace(/\n/g, ' '))
+})
+await check('ricerca yu-gi-oh', async () => {
+  await go('/prezzi')
+  await page.getByRole('button', { name: 'Yu-Gi-Oh!' }).click()
+  await page.getByRole('searchbox').fill('drago bianco occhi blu')
+  await page.locator('.grid .tile').first().waitFor({ timeout: 20_000 })
+  await page.getByRole('button', { name: 'Più care' }).click()
+  return `${await page.getByText(/stampe/).first().innerText()}: ${(await page.locator('.grid .price').allInnerTexts()).slice(0, 5).join(' ')}`
+})
+await check('set yu-gi-oh', async () => {
+  await go('/set/ygo/' + encodeURIComponent('Metal Raiders'))
+  await page.locator('.own').first().waitFor({ timeout: 20_000 })
+  for (let i = 0; i < 4; i++) await page.locator('.own:not(.has)').nth(i * 2).click()
+  return page.locator('.summary').innerText().then((t) => t.replace(/\n/g, ' '))
+})
+await check('in crescita', async () => {
+  await go('/crescita')
+  await page.getByRole('heading', { name: 'In crescita' }).waitFor()
+  await page.waitForTimeout(1500)
+  return page.locator('.main').innerText().then((t) => t.replace(/\n/g, ' ').slice(0, 260))
 })
 await check('chiave topdeck', async () => {
   await go('/impostazioni')

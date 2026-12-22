@@ -7,9 +7,10 @@ import { appraiser } from '../data/collection'
 import { db } from '../data/db'
 import { artwork, loadPokemon, typeInfo } from '../data/pokemon'
 import { loadMtgSets } from '../data/scryfall'
-import { progress } from '../domain/filters'
+import { loadYgo } from '../data/yugioh'
+import { countsAnyPrint, progress } from '../domain/filters'
 import { eurRound } from '../domain/money'
-import type { Binder, Game } from '../domain/types'
+import { GAMES, type Binder, type Game } from '../domain/types'
 import { useAsync, useSession, useSettings } from '../ui/hooks'
 import { Empty, Failed, SearchField, Segmented, useIncremental } from '../ui/kit'
 import { fold } from '../domain/filters'
@@ -60,9 +61,9 @@ export function Binders() {
 
 function BinderCard({ b }: { b: Binder }) {
   const { coef } = useSettings()
-  const cards = useAsync(() => binderCards(b), [b.id, JSON.stringify(b.pkm ?? b.mtg), b.include.length, b.exclude.length])
+  const cards = useAsync(() => binderCards(b), [b.id, JSON.stringify(b.pkm ?? b.mtg ?? b.ygo), b.include.length, b.exclude.length])
   const entries = useLiveQuery(() => db.entries.where('game').equals(b.game).toArray(), [b.game])
-  const p = useMemo(() => (cards.data && entries ? progress(cards.data, b.goal, entries, appraiser(b.value, coef)) : null), [cards.data, entries, b.goal, b.value, coef])
+  const p = useMemo(() => (cards.data && entries ? progress(cards.data, b.goal, entries, appraiser(b.value, coef), countsAnyPrint(b)) : null), [cards.data, entries, b.goal, b.value, coef])
   return (
     <Link href={`/raccolte/${b.id}`} className="binder">
       <Cover b={b} />
@@ -83,7 +84,9 @@ function OfficialSets() {
   const [ja, setJa] = useSession('b.ja', 'en')
   const sets = useAsync(
     async () =>
-      game === 'pkm'
+      game === 'ygo'
+        ? (await loadYgo()).sets.map((s) => ({ id: s.id, name: s.name, group: s.date.slice(0, 4) || 'Senza data', date: s.date, img: '', code: s.code, count: s.count }))
+        : game === 'pkm'
         ? (await loadPokemon(ja === 'ja')).sets.filter((s) => s.lang === ja).map((s) => ({ id: s.id, name: s.name, group: s.serieName, date: s.date, img: s.logo, count: s.count }))
         : (await loadMtgSets()).filter((s) => TYPES_OK.has(s.set_type)).map((s) => ({ id: s.code, name: s.name, group: s.released_at.slice(0, 4), date: s.released_at, img: s.icon_svg_uri, count: s.card_count })),
     [game, ja],
@@ -93,13 +96,13 @@ function OfficialSets() {
     await db.entries.where('game').equals(game).each((e) => void (m.get(e.snap.set) ?? m.set(e.snap.set, new Set()).get(e.snap.set)!).add(e.card))
     return m
   }, [game])
-  const list = useMemo(() => (sets.data ?? []).filter((s) => fold(`${s.name} ${s.id} ${s.group}`).includes(fold(q))), [sets.data, q])
+  const list = useMemo(() => (sets.data ?? []).filter((s) => fold(`${s.name} ${s.id} ${s.group} ${'code' in s ? s.code : ''}`).includes(fold(q))), [sets.data, q])
   const { n, sentinel } = useIncremental(list.length, list, 40)
   let group = ''
   return (
     <div className="stack">
       <div className="two">
-        <Segmented label="Gioco" value={game} onChange={setGame} options={[{ id: 'pkm', label: 'Pokémon' }, { id: 'mtg', label: 'Magic' }]} />
+        <Segmented label="Gioco" value={game} onChange={setGame} options={GAMES} />
         {game === 'pkm' && <Segmented label="Lingua delle stampe" value={ja} onChange={setJa} options={[{ id: 'en', label: 'Occidentali' }, { id: 'ja', label: 'Giapponesi' }]} />}
       </div>
       <SearchField value={q} onChange={setQ} placeholder="Nome del set o sigla" />
@@ -115,7 +118,7 @@ function OfficialSets() {
               <div key={s.id}>
                 {head && <div className="small muted" style={{ padding: '1rem 1rem 0.3rem', fontWeight: 640 }}>{head}</div>}
                 <Link href={`/set/${game}/${encodeURIComponent(s.id)}`} className="item">
-                  <SetMark src={s.img} name={s.name} mono={game === 'mtg'} />
+                  <SetMark src={s.img} name={'code' in s && s.code ? String(s.code) : s.name} mono={game === 'mtg'} />
                   <span className="grow">
                     <span className="t">{s.name}</span>
                     <span className="small muted num" style={{ display: 'block' }}>{have ? `${have} di ${s.count}` : `${s.count} carte`}</span>
@@ -138,7 +141,7 @@ export function SetMark({ src, name, mono, size = '3.2rem' }: { src: string; nam
   return (
     <span style={{ width: size, height: `calc(${size} * 0.66)`, flex: 'none', display: 'grid', placeItems: 'center' }} aria-hidden>
       {bad || !src ? (
-        <b className="tag">{name.slice(0, 3).toUpperCase()}</b>
+        <b className="tag">{name.slice(0, 4).trim().toUpperCase()}</b>
       ) : mono ? (
         <span style={{ width: '1.75rem', height: '1.75rem', background: 'var(--ink)', mask: `url("${src}") center / contain no-repeat`, WebkitMask: `url("${src}") center / contain no-repeat` }} />
       ) : (

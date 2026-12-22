@@ -41,7 +41,7 @@ export function Commander({ name }: { name: string }) {
   return (
     <>
       <header className="head" style={{ marginBottom: '0.75rem' }}>
-        <button className="icon-btn" aria-label="Indietro" onClick={() => (history.length > 1 ? history.back() : go('/commander'))}><ArrowLeft /></button>
+        <button className="icon-btn" aria-label="Indietro" onClick={() => (history.length > 1 ? history.back() : go('/competitivo/commander'))}><ArrowLeft /></button>
       </header>
       <section className="felt cmd-hero">
         {card.data ? <button aria-label={`Apri ${name}`} onClick={() => open(card.data!)}><CardImage card={card.data} eager /></button> : <CardImage card={stub('00000000-0000-0000-0000-000000000000', name)} eager />}
@@ -78,7 +78,7 @@ export function Commander({ name }: { name: string }) {
             {!!page.data.similar.length && (
               <section className="section">
                 <div className="title"><h2>Commander simili</h2></div>
-                <div className="chips wrap">{page.data.similar.map((s) => <Chip key={s} onClick={() => go(`/commander/${encodeURIComponent(s)}`)}>{s}</Chip>)}</div>
+                <div className="chips wrap">{page.data.similar.map((s) => <Chip key={s} onClick={() => go(`/competitivo/commander/${encodeURIComponent(s)}`)}>{s}</Chip>)}</div>
               </section>
             )}
           </div>

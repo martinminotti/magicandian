@@ -1,4 +1,10 @@
-export type Game = 'mtg' | 'pkm'
+export type Game = 'mtg' | 'pkm' | 'ygo'
+export const GAMES: { id: Game; label: string }[] = [
+  { id: 'pkm', label: 'Pokémon' },
+  { id: 'mtg', label: 'Magic' },
+  { id: 'ygo', label: 'Yu-Gi-Oh!' },
+]
+export const GAME_LABEL = Object.fromEntries(GAMES.map((g) => [g.id, g.label])) as Record<Game, string>
 export type Finish = string // Magic: nonfoil | foil | etched — Pokémon: codice variante (N, H, R, R.pokeball…)
 export type Condition = 'M' | 'NM' | 'EX' | 'GD' | 'LP' | 'PL' | 'PO'
 export const CONDITIONS: { id: Condition; label: string }[] = [
@@ -30,11 +36,12 @@ export interface Variant {
   label: string
   cm: number
   price: Price
+  guess?: boolean // versione dedotta dal prezzo: Cardmarket non pubblica la rarità
 }
 
-/** Carta normalizzata: la stessa forma per i due giochi. */
+/** Carta normalizzata: la stessa forma per tutti i giochi. */
 export interface Card {
-  id: string // mtg:<scryfall id> | pkm:<set>-<numero> | pkj:<set>-<numero>
+  id: string // mtg:<scryfall id> | pkm:<set>-<numero> | pkj:<set>-<numero> | ygo:<codice>@<stampa>
   game: Game
   name: string
   alt: string // altro nome utile alla ricerca (italiano)
@@ -57,6 +64,12 @@ export interface Card {
   approx?: boolean // prezzo stimato dal dollaro
   oracle?: string
   cmc?: number
+  // Solo Yu-Gi-Oh!
+  kid?: number // codice della carta, uguale per tutte le stampe
+  archetype?: string
+  debut?: string // prima uscita in Occidente
+  points?: number // costo nel formato Genesys
+  stats?: string
 }
 
 export interface Entry {
@@ -128,12 +141,31 @@ export const EMPTY_MTG: MtgFilter = {
   text: '', art: '', sets: [], rarities: [], colors: [], type: '', artist: '', from: '', to: '', min: 0, max: 0, raw: '', prints: true,
 }
 
+export interface YgoFilter {
+  text: string
+  archetypes: string[]
+  sets: string[]
+  rarities: string[]
+  kinds: string[]
+  races: string[]
+  attributes: string[]
+  from: string
+  to: string
+  min: number
+  max: number
+  prints: boolean
+}
+export const EMPTY_YGO: YgoFilter = {
+  text: '', archetypes: [], sets: [], rarities: [], kinds: [], races: [], attributes: [], from: '', to: '', min: 0, max: 0, prints: false,
+}
+
 export interface Binder {
   id: string
   game: Game
   name: string
   pkm?: PkmFilter
   mtg?: MtgFilter
+  ygo?: YgoFilter
   include: string[]
   exclude: string[]
   goal: 'card' | 'variant'

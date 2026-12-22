@@ -36,6 +36,7 @@ jobs:
         with:
           path: |
             .cache/fl
+            .cache/bans
             .cache/ygo
             .cache/ygo-img
           key: fonti-${{ github.run_id }}
@@ -52,6 +53,7 @@ jobs:
         with:
           path: |
             .cache/fl
+            .cache/bans
             .cache/ygo
             .cache/ygo-img
           key: fonti-${{ github.run_id }}

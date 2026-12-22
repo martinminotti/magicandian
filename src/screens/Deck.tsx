@@ -7,6 +7,8 @@ import { db } from '../data/db'
 import { createDeck, editDeck, putLine } from '../data/decks'
 import { loadPokemon } from '../data/pokemon'
 import { search } from '../data/scryfall'
+import { loadRules, loadYgo } from '../data/yugioh'
+import { allowed, inPool, isExtra, LIMIT_LABEL, onePrint, pointsOf, toYdk, type YgoRules } from '../domain/ygo'
 import { deckState, deckText, formatOf, GROUPS, groupOf, matchesPrint, qtyIn, setLine, type Deck, type DeckRow, type Zone } from '../domain/deck'
 import { bestPrice, matchesText } from '../domain/filters'
 import { eurRound, int, priceText } from '../domain/money'
@@ -36,7 +38,9 @@ function Inside({ d, entries }: { d: Deck; entries: Entry[] }) {
   const [, go] = useLocation()
   const toast = useToast()
   const { coef } = useSettings()
-  const s = useMemo(() => deckState(d, entries, appraiser(d.value, coef)), [d, entries, coef])
+  const ygo = d.game === 'ygo'
+  const rules = useAsync(async () => (ygo ? loadRules(d.format) : undefined), [ygo, d.format]).data
+  const s = useMemo(() => deckState(d, entries, appraiser(d.value, coef), rules), [d, entries, coef, rules])
   const f = formatOf(d)
   const [only, setOnly] = useState(false)
   const [view, setView] = useSession<'list' | 'cards'>('d.view', 'list')
@@ -77,7 +81,7 @@ function Inside({ d, entries }: { d: Deck; entries: Entry[] }) {
     <>
       <header className="head">
         <button className="icon-btn" aria-label="Indietro" onClick={() => (history.length > 1 ? history.back() : go('/raccolte'))}><ArrowLeft /></button>
-        <div className="grow"><h1 style={{ fontSize: '1.625rem' }}>{d.name}</h1><p className="sub">{f.name}</p></div>
+        <div className="grow"><h1 style={{ fontSize: '1.625rem' }}>{d.name}</h1><p className="sub">{f.name}{rules?.banlist ? `, banned list ${rules.banlist}` : ''}</p></div>
         <button className="icon-btn" aria-label="Modifica mazzo" onClick={() => setEdit(true)}><Pencil /></button>
       </header>
       <section className="felt summary">
@@ -97,7 +101,7 @@ function Inside({ d, entries }: { d: Deck; entries: Entry[] }) {
             {s.issues.length > 0 ? (
               <ul className="note" style={{ margin: 0, paddingLeft: '2rem' }}>{s.issues.map((i) => <li key={i}>{i}</li>)}</ul>
             ) : (
-              <p className="note"><b>Il numero di carte e di copie è a posto.</b> Non controllo le carte bandite.</p>
+              <p className="note">{ygo ? rules ? <><b>Mazzo valido in {rules.name}.</b> {rules.points ? `${pointsOf(d.lines)} punti su ${rules.points}.` : 'Copie, banned list e date di uscita sono a posto.'}</> : 'Copie a posto. La banned list di questo formato non è disponibile ora.' : <><b>Il numero di carte e di copie è a posto.</b> Non controllo le carte bandite.</>}</p>
             )}
             <Segmented label="Vista" value={view} onChange={setView} options={[{ id: 'list', label: 'Elenco' }, { id: 'cards', label: 'Carte' }]} />
             <div className="chips">
@@ -105,13 +109,14 @@ function Inside({ d, entries }: { d: Deck; entries: Entry[] }) {
               {need.length > 0 && <Chip onClick={() => setOwning(true)}><LibraryBig /> Le ho tutte</Chip>}
               {need.length > 0 && <Chip onClick={() => copy(true)}><Copy /> Copia da comprare</Chip>}
               <Chip onClick={() => copy(false)}><Copy /> Copia mazzo</Chip>
+              {ygo && <Chip onClick={async () => (await navigator.clipboard.writeText(toYdk(s.rows.map((r) => ({ line: r.line, qty: r.line.qty })))), toast('Mazzo copiato in formato YDK'))}><Copy /> Copia YDK</Chip>}
               <Chip onClick={async () => { const n = await createDeck(d.game, `${d.name} copia`, d.format, d.lines); await editDeck(n, () => ({ anyPrint: d.anyPrint, value: d.value })); go(`/mazzi/${n}`); toast('Mazzo duplicato') }}><CopyPlus /> Duplica</Chip>
             </div>
           </>
         )}
       </div>
 
-      {!d.lines.length && <Empty title="Il mazzo è vuoto">{d.format === 'commander' ? 'Inizia dal Commander: le ricerche dopo si limitano da sole ai suoi colori.' : 'Cerca le carte e tocca più per metterle nel mazzo.'}</Empty>}
+      {!d.lines.length && <Empty title="Il mazzo è vuoto">{d.format === 'commander' ? 'Inizia dal Commander: le ricerche dopo si limitano da sole ai suoi colori.' : ygo ? 'Cerca le carte: vedi solo quelle ammesse nel formato, con le copie permesse.' : 'Cerca le carte e tocca più per metterle nel mazzo.'}</Empty>}
       {only && d.lines.length > 0 && !groups.length && <Empty title="Non ti manca niente" />}
 
       <div className={view === 'list' ? 'deck-sections' : 'stack'} style={view === 'cards' ? { gap: '1.75rem' } : undefined}>
@@ -119,7 +124,7 @@ function Inside({ d, entries }: { d: Deck; entries: Entry[] }) {
           <section key={g} className="deck-section">
             <div className="title"><h2>{g}</h2><span className="small muted num">{rows.reduce((n, r) => n + r.line.qty, 0)}</span></div>
             {view === 'list' ? (
-              <div className="list">{rows.map((r) => <Row key={r.line.card + r.line.zone} r={r} onOpen={() => openLine(r)} onOwn={() => own(r)} />)}</div>
+              <div className="list">{rows.map((r) => <Row key={r.line.card + r.line.zone} r={r} onOpen={() => openLine(r)} onOwn={() => own(r)} limit={ygo ? allowed(rules, r.line.snap) : 3} />)}</div>
             ) : (
               <div className="grid dense">
                 {rows.map((r) => (
@@ -134,7 +139,7 @@ function Inside({ d, entries }: { d: Deck; entries: Entry[] }) {
       </div>
       {d.game === 'mtg' && s.size > 0 && <Curve curve={s.curve} />}
 
-      <AddCards open={adding} onClose={() => setAdding(false)} d={d} entries={entries} />
+      <AddCards open={adding} onClose={() => setAdding(false)} d={d} entries={entries} rules={rules} />
       <DeckEditor open={edit} onClose={() => setEdit(false)} deck={d} onRemove={remove} />
       <ValuationSheet open={valuing} onClose={() => setValuing(false)} value={d.value} onChange={(value) => editDeck(d.id, () => ({ value }))} />
       <AddAll open={owning} onClose={() => setOwning(false)} items={need.map(itemOf)} value={d.value} note="Le copie che mancano al mazzo, nella stampa scelta." />
@@ -147,7 +152,7 @@ function Inside({ d, entries }: { d: Deck; entries: Entry[] }) {
 
 const status = (r: DeckRow) => (r.basic ? 'terra o energia base' : r.missing ? (r.owned ? `ne hai ${r.owned}, ne mancano ${r.missing}` : 'non ce l’hai') : 'ce l’hai')
 
-function Row({ r, onOpen, onOwn }: { r: DeckRow; onOpen: () => void; onOwn: () => void }) {
+function Row({ r, onOpen, onOwn, limit = 3 }: { r: DeckRow; onOpen: () => void; onOwn: () => void; limit?: number }) {
   const c = r.line.snap
   return (
     <div className="item" style={{ padding: 0 }}>
@@ -156,7 +161,7 @@ function Row({ r, onOpen, onOwn }: { r: DeckRow; onOpen: () => void; onOwn: () =
         <span className="thumb-img" style={{ width: '1.9rem' }}><CardImage card={c} /></span>
         <span className="grow">
           <span className="t ellipsis" style={{ display: 'block' }}>{short(c.name)}</span>
-          <span className="small muted ellipsis" style={{ display: 'block' }}>{r.missing && r.owned ? `Ne hai ${r.owned} di ${r.line.qty}` : `${c.setName} ${c.num}`}</span>
+          <span className="small muted ellipsis" style={{ display: 'block' }}>{limit < 3 && <b style={{ color: limit ? 'var(--ink-2, inherit)' : 'var(--down)' }}>{LIMIT_LABEL[limit]} · </b>}{r.missing && r.owned ? `Ne hai ${r.owned} di ${r.line.qty}` : c.game === 'ygo' ? `${c.num} · ${c.setName}` : `${c.setName} ${c.num}`}</span>
         </span>
         <span className="small num" style={{ textAlign: 'right', color: r.missing ? 'var(--ink)' : 'var(--ink-3)' }}>{r.basic ? '' : priceText(r.price * (r.missing || r.line.qty))}</span>
       </button>
@@ -171,8 +176,8 @@ function Row({ r, onOpen, onOwn }: { r: DeckRow; onOpen: () => void; onOwn: () =
   )
 }
 
-const ZONES: Record<Zone, string> = { commander: 'Commander', main: 'Mazzo', side: 'Sideboard', maybe: 'Forse' }
-const zonesOf = (d: Deck): Zone[] => (d.game === 'pkm' ? ['main', 'maybe'] : d.format === 'commander' ? ['commander', 'main', 'maybe'] : ['main', 'side', 'maybe'])
+const ZONES: Record<Zone, string> = { commander: 'Commander', main: 'Mazzo', extra: 'Extra', side: 'Side', maybe: 'Forse' }
+const zonesOf = (d: Deck): Zone[] => (d.game === 'pkm' ? ['main', 'maybe'] : d.game === 'ygo' ? ['main', 'extra', 'side', 'maybe'] : d.format === 'commander' ? ['commander', 'main', 'maybe'] : ['main', 'side', 'maybe'])
 
 function LineDetail({ d, r, onOwn, onMove }: { d: Deck; r: DeckRow; onOwn: () => void; onMove: (card: string, zone: Zone) => void }) {
   const open = useOpenCard()
@@ -196,7 +201,7 @@ function LineDetail({ d, r, onOwn, onMove }: { d: Deck; r: DeckRow; onOwn: () =>
         </div>
       </div>
       {r.missing > 0 && <button className="btn primary" onClick={onOwn}><Plus /> {r.missing > 1 ? `Ho le ${r.missing} che mancano` : 'Ce l’ho'}</button>}
-      <Segmented label="Dove sta" value={r.line.zone} onChange={(z) => z !== r.line.zone && swap(c, z)} options={zonesOf(d).map((z) => ({ id: z, label: ZONES[z] }))} />
+      <Segmented label="Dove sta" value={r.line.zone} onChange={(z) => z !== r.line.zone && swap(c, z)} options={zonesOf(d).filter((z) => d.game !== 'ygo' || z !== (isExtra(c) ? 'main' : 'extra')).map((z) => ({ id: z, label: ZONES[z] }))} />
       {!r.basic && !matchesPrint(d, c) && <p className="small muted">Conta anche se la possiedi in un'altra stampa.</p>}
       {prints ? <Prints c={c} onPick={(x) => swap(x, r.line.zone)} /> : <button className="btn" onClick={() => setPrints(true)}>Cambia stampa</button>}
     </div>
@@ -204,7 +209,7 @@ function LineDetail({ d, r, onOwn, onMove }: { d: Deck; r: DeckRow; onOwn: () =>
 }
 
 function Prints({ c, onPick }: { c: Card; onPick: (c: Card) => void }) {
-  const r = useAsync(async () => (c.game === 'mtg' ? (await search(`!"${c.name}" game:paper`, 1, { unique: 'prints', order: 'released' })).cards : (await loadPokemon()).cards.filter((x) => x.name === c.name)), [c.name], true)
+  const r = useAsync(async () => (c.game === 'mtg' ? (await search(`!"${c.name}" game:paper`, 1, { unique: 'prints', order: 'released' })).cards : c.game === 'ygo' ? ((await loadYgo()).byKid.get(c.kid!) ?? []) : (await loadPokemon()).cards.filter((x) => x.name === c.name)), [c.name], true)
   if (r.error) return <Failed error={r.error} retry={r.retry} />
   if (!r.data) return <div className="skeleton" style={{ height: '9rem' }} />
   return (
@@ -214,7 +219,7 @@ function Prints({ c, onPick }: { c: Card; onPick: (c: Card) => void }) {
         {[...r.data].sort((a, b) => (bestPrice(a) || Infinity) - (bestPrice(b) || Infinity)).slice(0, 90).map((x) => (
           <button key={x.id} className="stack" style={{ gap: '0.3rem' }} aria-pressed={x.id === c.id} onClick={() => x.id !== c.id && onPick(x)}>
             <CardImage card={x} />
-            <span className="small ellipsis">{x.setName}</span>
+            <span className="small ellipsis">{x.game === 'ygo' ? `${x.num} ${x.setName}` : x.setName}</span>
             <span className={`tag num ${x.id === c.id ? 'ok' : ''}`} style={{ justifySelf: 'start' }}>{x.id === c.id ? 'Scelta' : priceText(bestPrice(x))}</span>
           </button>
         ))}
@@ -223,22 +228,33 @@ function Prints({ c, onPick }: { c: Card; onPick: (c: Card) => void }) {
   )
 }
 
-function AddCards({ open, onClose, d, entries }: { open: boolean; onClose: () => void; d: Deck; entries: Entry[] }) {
+function AddCards({ open, onClose, d, entries, rules }: { open: boolean; onClose: () => void; d: Deck; entries: Entry[]; rules?: YgoRules }) {
   const [text, setText] = useState('')
   const [mine, setMine] = useState(false)
   const [free, setFree] = useState(false)
   const lead = d.lines.filter((l) => l.zone === 'commander')
   const wantsLead = d.format === 'commander' && d.game === 'mtg' && !lead.length
   const colors = [...new Set(lead.flatMap((l) => l.snap.colors))].join('') || 'c'
-  const zone: Zone = wantsLead ? 'commander' : 'main'
-  const q = useDebounced(text.trim(), d.game === 'pkm' ? 120 : 420)
+  const ygo = d.game === 'ygo'
+  const [side, setSide] = useState(false)
+  const zoneOf = (c: Card): Zone => (wantsLead ? 'commander' : ygo && side ? 'side' : isExtra(c) ? 'extra' : 'main')
+  const fits = (c: Card) => !ygo || free || (inPool(rules, c) && allowed(rules, c) > 0 && !(rules?.points && /Link|Pendulum/.test(c.kind)))
+  const q = useDebounced(text.trim(), d.game === 'mtg' ? 420 : 120)
   const owned = useMemo(() => [...new Map(entries.map((e) => [e.card, e.snap])).values()], [entries])
   const r = useAsync(async (): Promise<Card[]> => {
-    if (mine) return owned.filter((c) => (!q || matchesText(`${c.name} ${c.alt} ${c.setName} ${c.kind} ${c.num}`, q)) && (!lead.length || free || c.colors.every((x) => colors.includes(x))))
+    if (mine) return owned.filter((c) => fits(c) && (!q || matchesText(`${c.name} ${c.alt} ${c.setName} ${c.kind} ${c.num}`, q)) && (!lead.length || free || c.colors.every((x) => colors.includes(x))))
     if (q.length < 2) return []
+    if (ygo) {
+      const ids = new Set(owned.map((c) => c.id))
+      const found = (await loadYgo()).cards.filter((c) => fits(c) && matchesText(`${c.name} ${c.alt} ${c.archetype ?? ''} ${c.num}`, q))
+      const have = new Map(found.filter((c) => ids.has(c.id)).map((c) => [c.kid, c]))
+      const w = q.toLowerCase()
+      const rank = (c: Card) => Number(!c.name.toLowerCase().startsWith(w) && !c.alt.toLowerCase().startsWith(w))
+      return onePrint(found).map((c) => have.get(c.kid) ?? c).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
+    }
     if (d.game === 'pkm') return (await loadPokemon()).cards.filter((c) => matchesText(`${c.name} ${c.alt} ${c.setName} ${c.num}`, q))
     return (await search(`${q} game:paper${wantsLead ? ' is:commander' : lead.length && !free ? ` id<=${colors}` : ''}`, 1, { unique: 'cards', order: 'edhrec' })).cards
-  }, [q, mine, free, wantsLead, colors, d.game, mine ? owned : null], true)
+  }, [q, mine, free, wantsLead, colors, d.game, rules, mine ? owned : null], true)
   const list = r.data ?? []
   const { n, sentinel } = useIncremental(list.length, `${q}${mine}`)
   const have = useMemo(() => {
@@ -249,21 +265,26 @@ function AddCards({ open, onClose, d, entries }: { open: boolean; onClose: () =>
   return (
     <Sheet open={open} onClose={onClose} title={wantsLead ? 'Scegli il Commander' : 'Aggiungi carte'} wide foot={<button className="btn primary" onClick={onClose}>Fatto, {d.lines.filter((l) => l.zone !== 'maybe').reduce((s, l) => s + l.qty, 0)} nel mazzo</button>}>
       <div className="stack">
-        <SearchField value={text} onChange={setText} placeholder={d.game === 'pkm' ? 'Nome, set o numero' : wantsLead ? 'Atraxa, Krenko, dragon…' : 'Nome, tipo o testo della carta'} />
+        <SearchField value={text} onChange={setText} placeholder={ygo ? 'Nome italiano o inglese, archetipo, codice' : d.game === 'pkm' ? 'Nome, set o numero' : wantsLead ? 'Atraxa, Krenko, dragon…' : 'Nome, tipo o testo della carta'} />
         <div className="chips wrap">
           <Chip on={mine} onClick={() => setMine(!mine)}>Solo quelle che ho</Chip>
+          {ygo && <Chip on={side} onClick={() => setSide(!side)}>Metti nel Side</Chip>}
+          {ygo && rules && <Chip on={!free} onClick={() => setFree(!free)}>Solo ammesse in {rules.name}</Chip>}
           {lead.length > 0 && <Chip on={!free} onClick={() => setFree(!free)}>Nei colori del Commander</Chip>}
         </div>
         {r.error && <Failed error={r.error} retry={r.retry} />}
         <div className="grid dense" style={{ opacity: r.loading ? 0.6 : 1 }}>
           {list.slice(0, n).map((c) => {
+            const zone = zoneOf(c)
             const qty = qtyIn(d.lines, c.id, zone)
+            const cap = ygo ? allowed(rules, c) : 3
             const got = have.get(matchesPrint(d, c) ? c.id : short(c.name)) ?? 0
             return (
               <div key={c.id} className="tile">
                 <button className="pic hit" aria-label={`Metti ${c.name} nel mazzo`} onClick={() => (haptic(), void putLine(d.id, c, zone, qty + 1))}>
                   <CardImage card={c} />
                   {got > 0 && <span className="badge">Ne hai {got}</span>}
+                  {cap < 3 && <span className={`limit l${cap}`} aria-label={LIMIT_LABEL[cap]}>{cap || '✕'}</span>}
                 </button>
                 <span className="small ellipsis" style={{ fontWeight: 560 }}>{short(c.name)}</span>
                 {qty > 0 ? <Stepper label={`Copie di ${c.name}`} value={qty} min={0} max={99} onChange={(x) => putLine(d.id, c, zone, x)} /> : <button className="btn" style={{ padding: 0 }} aria-label={`Aggiungi ${c.name}`} onClick={() => (haptic(), void putLine(d.id, c, zone, 1))}><Plus /></button>}
@@ -272,7 +293,7 @@ function AddCards({ open, onClose, d, entries }: { open: boolean; onClose: () =>
           })}
         </div>
         {sentinel}
-        {!list.length && !r.loading && !r.error && <Empty title={q.length > 1 || mine ? 'Nessuna carta trovata' : 'Cosa ci metti?'}>{q.length > 1 || mine ? undefined : d.game === 'mtg' ? 'Puoi cercare anche per testo, per esempio “t:goblin” o “draw a card”.' : 'Scrivi il nome di un Pokémon, di un Allenatore o di un’Energia.'}</Empty>}
+        {!list.length && !r.loading && !r.error && <Empty title={q.length > 1 || mine ? 'Nessuna carta trovata' : 'Cosa ci metti?'}>{q.length > 1 || mine ? undefined : ygo ? 'Scrivi il nome di una carta o di un archetipo.' : d.game === 'mtg' ? 'Puoi cercare anche per testo, per esempio “t:goblin” o “draw a card”.' : 'Scrivi il nome di un Pokémon, di un Allenatore o di un’Energia.'}</Empty>}
       </div>
     </Sheet>
   )

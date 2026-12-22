@@ -8,6 +8,7 @@ export interface Snapshot {
   day: string // AAAA-MM-GG
   mtg: number
   pkm: number
+  ygo?: number
   paid: number
 }
 interface Cached {

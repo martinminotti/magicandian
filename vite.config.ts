@@ -14,7 +14,7 @@ export default defineConfig({
       manifest: {
         name: 'Magicandian',
         short_name: 'Magicandian',
-        description: 'Prezzi, collezione, aperture simulate e mazzi Commander per Magic e Pokémon.',
+        description: 'Prezzi, collezione, aperture simulate e mazzi competitivi per Magic, Pokémon e Yu-Gi-Oh!.',
         lang: 'it',
         display: 'standalone',
         background_color: '#0b4735',
@@ -30,9 +30,14 @@ export default defineConfig({
         globIgnores: ['data/**'],
         runtimeCaching: [
           {
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.includes('/data/ygo-img/'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'immagini-ygo', expiration: { maxEntries: 1500, maxAgeSeconds: 60 * 60 * 24 * 90, purgeOnQuotaError: true }, cacheableResponse: { statuses: [200] } },
+          },
+          {
             urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.includes('/data/'),
             handler: 'NetworkFirst',
-            options: { cacheName: 'dati', networkTimeoutSeconds: 8, expiration: { maxEntries: 60 } },
+            options: { cacheName: 'dati', networkTimeoutSeconds: 8, expiration: { maxEntries: 90 } },
           },
           {
             urlPattern: ({ url }) => ['cards.scryfall.io', 'assets.tcgdex.net', 'images.scrydex.com', 'raw.githubusercontent.com', 'svgs.scryfall.io'].includes(url.hostname),

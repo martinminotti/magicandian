@@ -1,5 +1,5 @@
 import type { TourneyData } from '../domain/tournaments'
-import { NO_PRICE, type Price } from '../domain/types'
+import { NO_PRICE, type Game, type Price } from '../domain/types'
 
 /** File generati ogni notte dalla pipeline (scripts/data). Il service worker li tiene per l'uso offline. */
 const memo = new Map<string, Promise<unknown>>()
@@ -35,7 +35,7 @@ export interface Meta {
 export const loadMeta = () => dataFile<Meta>('meta.json')
 
 export interface SealedItem {
-  game: 'mtg' | 'pkm'
+  game: Game
   id: number
   name: string
   kind: string
@@ -52,15 +52,15 @@ interface SealedRow {
 }
 let sealedMemo: Promise<{ at: string | null; items: SealedItem[] }> | undefined
 export function loadSealed() {
-  sealedMemo ??= dataFile<{ at: string | null; mtg: SealedRow[]; pkm: SealedRow[] }>('sealed.json').then((f) => ({
+  sealedMemo ??= dataFile<{ at: string | null; mtg: SealedRow[]; pkm: SealedRow[]; ygo?: SealedRow[] }>('sealed.json').then((f) => ({
     at: f.at,
-    items: (['mtg', 'pkm'] as const).flatMap((game) => f[game].map((r) => ({ game, id: r.i, name: r.n, kind: r.k, set: r.s, price: basePrice(r.p) }))),
+    items: (['mtg', 'pkm', 'ygo'] as const).flatMap((game) => (f[game] ?? []).map((r) => ({ game, id: r.i, name: r.n, kind: r.k, set: r.s, price: basePrice(r.p) }))),
   }))
   sealedMemo.catch(() => (sealedMemo = undefined))
   return sealedMemo
 }
 
-export const cardmarketUrl = (game: 'mtg' | 'pkm', id: number) => `https://www.cardmarket.com/it/${game === 'mtg' ? 'Magic' : 'Pokemon'}/Products?idProduct=${id}`
+export const cardmarketUrl = (game: Game, id: number) => `https://www.cardmarket.com/it/${{ mtg: 'Magic', pkm: 'Pokemon', ygo: 'YuGiOh' }[game]}/Products?idProduct=${id}`
 
 export interface BoosterRef {
   c: string

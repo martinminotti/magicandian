@@ -8,6 +8,9 @@
 | Contenuto delle buste Magic | [magic-sealed-data](https://github.com/taw/magic-sealed-data) | Pipeline notturna | All'uscita dei set |
 | Statistiche Commander e mazzi medi | [EDHREC](https://edhrec.com) | Dal dispositivo, copia di 24 ore | Ogni giorno |
 | Mazzi vincenti | [TopDeck.gg](https://topdeck.gg) | Pipeline notturna, con chiave | Ogni giorno |
+| Catalogo Yu-Gi-Oh!, nomi italiani, immagini, punti Genesys | [YGOPRODeck](https://ygoprodeck.com/api-guide/) | Pipeline notturna, immagini copiate una volta sola | Ogni giorno |
+| Formati storici, banned list, archetipi e mazzi dei tornei Yu-Gi-Oh! | [Format Library](https://formatlibrary.com) | Pipeline notturna, una richiesta al secondo | A rotazione |
+| Bandi di Magic | [Scryfall](https://scryfall.com/docs/api), confrontando le liste di due giorni | Pipeline notturna | Ogni giorno |
 
 Nessuna di queste fonti offre prezzi al secondo: la tendenza Cardmarket viene ricalcolata una volta al giorno.
 
@@ -21,6 +24,20 @@ Pokémon non pubblica le probabilità. I valori in `src/domain/pullrates.ts` son
 - [tcgvault.io](https://tcgvault.io/blog/pokemon-card-pull-rates/) e [ripmaster.com](https://www.ripmaster.com/blog/pokemon-pull-rates-getting-worse) per la serie Megaevoluzione e la 2023-24
 
 Dove una fonte riporta solo "1 ogni N" è stato usato quel valore; le rarità non riportate per un set prendono quello dei set vicini. Shrouded Fable e Delta Reign sono stime e l'app lo dice. Il 30° anniversario non è simulabile finché non se ne conosce la struttura della busta.
+
+## Yu-Gi-Oh!
+
+**Prezzi per rarità.** Cardmarket non pubblica né i nomi delle espansioni né la rarità dei prodotti. Le espansioni si riconoscono confrontando le carte che contengono con quelle dei set di YGOPRODeck. Quando una carta esce in più rarità nello stesso set, i prezzi si assegnano in ordine, dal più basso alla rarità più comune: l'app lo segnala nella scheda.
+
+**Format Library.** La prima volta servono migliaia di pagine, quindi si procede a blocchi ogni notte partendo dai formati più giocati. Banned list storiche e mazzi già letti restano in cache e non si richiedono più. Si usano solo gli indirizzi pubblici, mai quelli riservati agli abbonati.
+
+**Mazzo medio.** Prende le copie più probabili di ogni carta (la prima, la seconda, la terza) fino a 40 nel Main Deck e 15 in Extra e Side.
+
+**Immagini.** YGOPRODeck chiede di non collegarle direttamente: la pipeline le scarica una volta e le ripubblica ridotte.
+
+## Carte in rapida crescita
+
+Confronta il prezzo di oggi con le medie Cardmarket a 1, 7 e 30 giorni. Conta da 1 € in su e da +20%. "Poche vendite" vuol dire che il prezzo di oggi si stacca dalle medie recenti. I motivi suggeriti (sbandi, nuove carte dell'archetipo) sono coincidenze, non cause verificate.
 
 ## Bracket dei mazzi vincenti
 

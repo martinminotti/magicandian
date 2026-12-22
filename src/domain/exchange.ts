@@ -1,4 +1,4 @@
-import type { Entry } from './types'
+import { GAME_LABEL, type Entry } from './types'
 
 /** CSV tollerante: separatore , o ; o tab, virgolette, a capo nei campi. */
 export function parseCsv(text: string): Record<string, string>[] {
@@ -88,7 +88,7 @@ export function toCsv(entries: Entry[], valueOf: (e: Entry) => number): string {
   const head = ['Game', 'Name', 'Set code', 'Set name', 'Collector number', 'Foil', 'Quantity', 'Language', 'Condition', 'Grade', 'Purchase price', 'Market price', 'Scryfall ID', 'Card ID', 'Notes']
   const lines = entries.map((e) =>
     [
-      e.game === 'mtg' ? 'Magic' : 'Pokémon', e.snap.name, e.snap.set, e.snap.setName, e.snap.num, e.finish === 'nonfoil' ? 'normal' : e.finish, e.qty, e.lang,
+      GAME_LABEL[e.game], e.snap.name, e.snap.set, e.snap.setName, e.snap.num, e.finish === 'nonfoil' ? 'normal' : e.finish, e.qty, e.lang,
       e.cond, e.grade, (e.paid / 100).toFixed(2), (valueOf(e) / 100).toFixed(2), e.game === 'mtg' ? e.card.slice(4) : '', e.card, e.note,
     ]
       .map(cell)

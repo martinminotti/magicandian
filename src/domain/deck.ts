@@ -1,7 +1,8 @@
 import { bestPrice, priceOf } from './filters'
 import type { Card, Entry, Game } from './types'
+import { checkYgo, groupYgo, type YgoRules } from './ygo'
 
-export type Zone = 'commander' | 'main' | 'side' | 'maybe'
+export type Zone = 'commander' | 'main' | 'extra' | 'side' | 'maybe'
 export interface DeckLine {
   card: string
   qty: number
@@ -12,7 +13,8 @@ export interface Deck {
   id: string
   game: Game
   name: string
-  format: string
+  format: string // per Yu-Gi-Oh! è il formato storico: goat, edison, advanced…
+  formatName?: string
   lines: DeckLine[]
   /** Una copia di un'altra stampa vale lo stesso. Per i Pokémon solo Allenatori ed Energie: a parità di nome le carte sono diverse. */
   anyPrint: boolean
@@ -35,11 +37,11 @@ export const FORMATS: Format[] = [
   { id: 'limited', name: 'Limited', game: 'mtg', size: 40, exact: false, copies: 99, side: 99 },
   { id: 'pokemon', name: 'Pokémon', game: 'pkm', size: 60, exact: true, copies: 4, side: 0 },
 ]
-export const formatOf = (d: Pick<Deck, 'format' | 'game'>) => FORMATS.find((f) => f.id === d.format && f.game === d.game) ?? FORMATS.find((f) => f.game === d.game)!
+export const formatOf = (d: Pick<Deck, 'format' | 'game' | 'formatName'>): Format => d.game === 'ygo' ? { id: d.format, name: d.formatName ?? 'Yu-Gi-Oh!', game: 'ygo', size: 40, exact: false, copies: 3, side: 15 } : FORMATS.find((f) => f.id === d.format && f.game === d.game) ?? FORMATS.find((f) => f.game === d.game)!
 
 const face = (n: string) => n.split(' // ')[0]
 const key = (c: Card) => face(c.name).toLowerCase().replace(/^basic /, '')
-export const isBasic = (c: Card) => (c.game === 'mtg' ? /\bBasic\b.*\bLand\b/i.test(c.kind) || /^(Snow-Covered )?(Plains|Island|Swamp|Mountain|Forest|Wastes)$/.test(face(c.name)) : c.kind === 'Energia' && /^(Basic )?(Grass|Fire|Water|Lightning|Psychic|Fighting|Darkness|Metal|Fairy) Energy$/i.test(c.name))
+export const isBasic = (c: Card) => c.game !== 'ygo' && (c.game === 'mtg' ? /\bBasic\b.*\bLand\b/i.test(c.kind) || /^(Snow-Covered )?(Plains|Island|Swamp|Mountain|Forest|Wastes)$/.test(face(c.name)) : c.kind === 'Energia' && /^(Basic )?(Grass|Fire|Water|Lightning|Psychic|Fighting|Darkness|Metal|Fairy) Energy$/i.test(c.name))
 /** Carte che si possono giocare in qualunque numero di copie per testo proprio. */
 const UNLIMITED = /^(Relentless Rats|Rat Colony|Shadowborn Apostle|Persistent Petitioners|Dragon's Approach|Slime Against Humanity|Hare Apparent|Tempest Hawk|Templar Knight|Cid, Timeless Artificer|Nazgûl|Seven Dwarves)$/
 
@@ -65,9 +67,10 @@ export interface DeckState {
   /** Copie per costo di mana, terre escluse: 0…6, 7 o più. */
   curve: number[]
 }
+export const defaultFormat = (g: Game) => FORMATS.find((f) => f.game === g)?.id ?? 'advanced'
 
 /** Confronta il mazzo con la collezione. Una copia posseduta copre una sola riga: quella della zona più importante. */
-export function deckState(d: Deck, entries: Entry[], worth: { missing: (price: number, c: Card) => number; owned: (price: number, e: Entry) => number }): DeckState {
+export function deckState(d: Deck, entries: Entry[], worth: { missing: (price: number, c: Card) => number; owned: (price: number, e: Entry) => number }, rules?: YgoRules): DeckState {
   const pool = new Map<string, { e: Entry; left: number }[]>()
   const push = (k: string, x: { e: Entry; left: number }) => (pool.has(k) ? pool.get(k)!.push(x) : pool.set(k, [x]))
   // A parità di carta si usano prima le copie che valgono meno: le più preziose restano in collezione.
@@ -78,7 +81,7 @@ export function deckState(d: Deck, entries: Entry[], worth: { missing: (price: n
     push(key(e.snap), x)
   }
   const s: DeckState = { rows: [], size: 0, side: 0, have: 0, missing: 0, value: 0, cost: 0, unpriced: 0, issues: [], curve: Array(8).fill(0) }
-  const order: Zone[] = ['commander', 'main', 'side', 'maybe']
+  const order: Zone[] = ['commander', 'main', 'extra', 'side', 'maybe']
   const rows = new Map<DeckLine, DeckRow>()
   const take = (line: DeckLine, list: { e: Entry; left: number }[] | undefined, need: number) => {
     let got = 0
@@ -113,7 +116,7 @@ export function deckState(d: Deck, entries: Entry[], worth: { missing: (price: n
     else if (missing) s.unpriced += missing
   }
   s.rows = d.lines.map((l) => rows.get(l)!)
-  s.issues = check(d, s)
+  s.issues = d.game === 'ygo' ? checkYgo(d.lines, rules) : check(d, s)
   return s
 }
 
@@ -151,13 +154,15 @@ const TYPES = [['Creature', 'Creature'], ['Planeswalker', 'Planeswalker'], ['Bat
 /** Gruppo in cui mostrare una riga. */
 export function groupOf(l: DeckLine): string {
   if (l.zone === 'commander') return 'Commander'
-  if (l.zone === 'side') return 'Sideboard'
+  if (l.zone === 'extra') return 'Extra Deck'
+  if (l.zone === 'side') return l.snap.game === 'ygo' ? 'Side Deck' : 'Sideboard'
   if (l.zone === 'maybe') return 'Forse'
+  if (l.snap.game === 'ygo') return groupYgo(l.snap)
   if (l.snap.game === 'pkm') return { Pokémon: 'Pokémon', Allenatore: 'Allenatori', Energia: 'Energie' }[l.snap.kind] ?? 'Pokémon'
   const kind = face(l.snap.kind)
   return /\bLand\b/.test(kind) ? 'Terre' : (TYPES.find(([t]) => kind.includes(t))?.[1] ?? 'Altro')
 }
-export const GROUPS = ['Commander', 'Pokémon', 'Allenatori', 'Energie', ...TYPES.map((t) => t[1]), 'Altro', 'Terre', 'Sideboard', 'Forse']
+export const GROUPS = ['Commander', 'Pokémon', 'Allenatori', 'Energie', ...TYPES.map((t) => t[1]), 'Altro', 'Terre', 'Mostri', 'Magie', 'Trappole', 'Extra Deck', 'Sideboard', 'Side Deck', 'Forse']
 
 /** Aggiunge copie a una riga esistente o ne crea una nuova; a zero la riga sparisce. */
 export function setLine(lines: DeckLine[], card: Card, zone: Zone, qty: number): DeckLine[] {
@@ -200,6 +205,14 @@ export function parseDeckList(text: string, game: Game): ListRow[] {
 }
 
 export function deckText(rows: { line: DeckLine; qty: number }[], abbr?: (set: string) => string): string {
+  if (rows[0]?.line.snap.game === 'ygo') {
+    const list = (z: Zone, title: string) => {
+      const by = new Map<string, number>()
+      for (const r of rows) if (r.line.zone === z) by.set(r.line.snap.name, (by.get(r.line.snap.name) ?? 0) + r.qty)
+      return by.size ? `${title}\n${[...by].map(([n, q]) => `${q} ${n}`).join('\n')}` : ''
+    }
+    return [list('main', 'Main Deck'), list('extra', 'Extra Deck'), list('side', 'Side Deck')].filter(Boolean).join('\n\n')
+  }
   const row = ({ line: { snap: c }, qty }: { line: DeckLine; qty: number }) => (c.game === 'pkm' ? `${qty} ${c.name} ${abbr?.(c.set) ?? c.set} ${c.num.replace(/^0+(?=\d)/, '')}` : `${qty} ${face(c.name)} (${c.set.toUpperCase()}) ${c.num}`)
   const part = (z: Zone, title: string) => {
     const l = rows.filter((r) => r.line.zone === z)

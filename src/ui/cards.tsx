@@ -6,6 +6,7 @@ import { useLocation } from 'wouter'
 import { addCard, bestPrice, cardWatchId, setQty, toggleWatchCard, valueOf } from '../data/collection'
 import { db } from '../data/db'
 import { typeInfo } from '../data/pokemon'
+import { ATTRIBUTES } from '../data/yugioh'
 import { eur, priceText } from '../domain/money'
 import { CONDITIONS, LANGUAGE_LABEL, LANGUAGES, type Card, type Condition, type Entry } from '../domain/types'
 import { isShiny, rarityLabel } from '../domain/variants'
@@ -13,7 +14,7 @@ import { getSettings, haptic } from './hooks'
 import { Delta, MoneyField, Sheet, Stepper, useToast } from './kit'
 
 const MTG_TINT: Record<string, string> = { W: '#c9b98b', U: '#3f7fb5', B: '#54505a', R: '#c25136', G: '#3f8455' }
-const tint = (c: Card) => (c.game === 'pkm' ? typeInfo(c.types[0])?.color : c.colors.length === 1 ? MTG_TINT[c.colors[0]] : c.colors.length > 1 ? '#a88b3f' : undefined) ?? '#6d7a74'
+const tint = (c: Card) => (c.game === 'ygo' ? (/Magia/.test(c.kind) ? '#1d8a7a' : /Trappola/.test(c.kind) ? '#a83a72' : ATTRIBUTES.find((a) => a.id === c.colors[0])?.color) : c.game === 'pkm' ? typeInfo(c.types[0])?.color : c.colors.length === 1 ? MTG_TINT[c.colors[0]] : c.colors.length > 1 ? '#a88b3f' : undefined) ?? '#6d7a74'
 
 /** Immagine con riserve: se nessuna fonte risponde resta una carta leggibile, mai un riquadro vuoto. */
 export const CardImage = memo(function CardImage({ card, large, eager }: { card: Card; large?: boolean; eager?: boolean }) {
@@ -28,9 +29,9 @@ export const CardImage = memo(function CardImage({ card, large, eager }: { card:
           <b>{card.name.split(' // ')[0]}</b>
           {card.setName && (
             <small>
-              {card.setName}
+              {card.game === 'ygo' ? card.kind : card.setName}
               <br />
-              {card.num} · {rarityLabel(card.rarity)}
+              {card.game === 'ygo' ? card.stats : `${card.num} · ${rarityLabel(card.rarity)}`}
             </small>
           )}
         </span>
@@ -125,7 +126,7 @@ function Detail({ card, initial, close }: { card: Card; initial?: string; close:
       <TiltCard card={card} shiny={isShiny(v.code)} />
       <div style={{ textAlign: 'center' }}>
         <div className="muted small">
-          {card.setName} · {card.num} · {rarityLabel(card.rarity)}
+          {[card.setName, card.num, card.game === 'ygo' ? '' : rarityLabel(card.rarity)].filter(Boolean).join(' · ')}
         </div>
         <div style={{ fontSize: '2.25rem', fontWeight: 720, letterSpacing: '-0.035em', lineHeight: 1.15 }} className="num">
           {card.approx && v.price.now > 0 ? '≈ ' : ''}
@@ -159,6 +160,7 @@ function Detail({ card, initial, close }: { card: Card; initial?: string; close:
         </dl>
       )}
       {!v.price.now && <p className="note">Cardmarket non ha un prezzo per questa versione: puoi comunque segnarla nella collezione.</p>}
+      {v.guess && v.price.now > 0 && <p className="note">Cardmarket elenca più versioni di questa carta senza dire la rarità: ho dato il prezzo più basso alla più comune. Controlla sulla scheda.</p>}
       {card.approx && v.price.now > 0 && <p className="note">Prezzo europeo non disponibile: è una stima dal mercato americano.</p>}
 
       <div className="panel stack">
@@ -224,9 +226,15 @@ function Detail({ card, initial, close }: { card: Card; initial?: string; close:
 
       <div className="list">
         {commander && (
-          <button className="item" onClick={() => (close(), go(`/commander/${encodeURIComponent(card.name)}`))}>
+          <button className="item" onClick={() => (close(), go(`/competitivo/commander/${encodeURIComponent(card.name)}`))}>
             <Swords size={20} />
             <span className="grow t">Usala come Commander</span>
+          </button>
+        )}
+        {card.game === 'ygo' && (
+          <button className="item" onClick={() => (close(), go(`/carta/${card.kid}`))}>
+            <Swords size={20} />
+            <span className="grow t">Stampe e formati</span>
           </button>
         )}
         <a className="item" href={card.url} target="_blank" rel="noreferrer">
@@ -236,7 +244,7 @@ function Detail({ card, initial, close }: { card: Card; initial?: string; close:
       </div>
       <p className="small muted" style={{ textAlign: 'center' }}>
         {card.artist && <>Illustrazione di {card.artist}. </>}
-        {card.kind}
+        {[card.kind, card.stats, card.archetype].filter(Boolean).join(' · ')}
       </p>
     </div>
   )

@@ -80,17 +80,19 @@ export interface Progress {
 }
 
 /** Confronta le carte di una raccolta con ciò che si possiede. */
-export function progress(cards: Card[], goal: Binder['goal'], entries: Entry[], worth?: { missing: (price: number, c: Card) => number; owned: (price: number, e: Entry) => number }): Progress {
+export function progress(cards: Card[], goal: Binder['goal'], entries: Entry[], worth?: { missing: (price: number, c: Card) => number; owned: (price: number, e: Entry) => number }, anyPrint = false): Progress {
+  // Se basta una stampa qualsiasi si confronta il nome, non la stampa.
+  const same = (c: Card) => (anyPrint ? c.name : c.id)
   const byCard = new Map<string, Entry[]>()
   for (const e of entries) {
-    const list = byCard.get(e.card)
+    const list = byCard.get(same(e.snap))
     if (list) list.push(e)
-    else byCard.set(e.card, [e])
+    else byCard.set(same(e.snap), [e])
   }
   const out: Progress = { slots: [], total: 0, have: 0, ownedValue: 0, missingCost: 0, unpriced: 0 }
   for (const card of cards) {
-    const mine = byCard.get(card.id) ?? []
-    for (const variant of goal === 'variant' ? card.variants : [null]) {
+    const mine = byCard.get(same(card)) ?? []
+    for (const variant of goal === 'variant' && !anyPrint ? card.variants : [null]) {
       const copies = variant ? mine.filter((e) => e.finish === variant.code) : mine
       const owned = copies.reduce((n, e) => n + e.qty, 0)
       const raw = variant ? variant.price.now : bestPrice(card)
@@ -98,7 +100,7 @@ export function progress(cards: Card[], goal: Binder['goal'], entries: Entry[], 
       out.total++
       if (owned) {
         out.have++
-        for (const e of copies) out.ownedValue += e.qty * (worth ? worth.owned(priceOf(card, e.finish), e) : priceOf(card, e.finish))
+        for (const e of copies) out.ownedValue += e.qty * (worth ? worth.owned(priceOf(anyPrint ? e.snap : card, e.finish), e) : priceOf(anyPrint ? e.snap : card, e.finish))
       } else if (price) out.missingCost += price
       else out.unpriced++
       out.slots.push({ key: variant ? `${card.id}#${variant.code}` : card.id, card, variant, owned, price })
@@ -106,6 +108,9 @@ export function progress(cards: Card[], goal: Binder['goal'], entries: Entry[], 
   }
   return out
 }
+
+/** Raccolte in cui conta la carta, non la singola stampa. */
+export const countsAnyPrint = (b: Binder) => (b.game === 'mtg' ? b.mtg?.prints === false : b.game === 'ygo' && b.ygo?.prints === false)
 
 export function priceOf(card: Card, finish: string): number {
   return (card.variants.find((v) => v.code === finish) ?? card.variants[0])?.price.now ?? 0

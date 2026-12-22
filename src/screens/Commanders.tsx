@@ -4,6 +4,7 @@ import { popularCommanders } from '../data/edhrec'
 import { imageById, search } from '../data/scryfall'
 import { int } from '../domain/money'
 import type { Card } from '../domain/types'
+import { Back } from './Competitive'
 import { CardImage, TileSkeletons } from '../ui/cards'
 import { useAsync, useDebounced, useSession } from '../ui/hooks'
 import { Chip, Empty, Failed, SearchField, Segmented } from '../ui/kit'
@@ -26,7 +27,7 @@ export function Commanders() {
   const s = searching ? found : popular
   return (
     <>
-      <header className="head"><div className="grow"><h1>Commander</h1><p className="sub">Cosa gioca chi lo usa davvero</p></div></header>
+      <header className="head"><Back to="/competitivo" /><div className="grow"><h1>Commander</h1><p className="sub">Cosa gioca chi lo usa davvero</p></div></header>
       <div className="stack">
         <SearchField value={q} onChange={setQ} placeholder="Atraxa, Krenko, dragon…" />
         <div className="chips">{COLORS.map(([c, l, h]) => <Chip key={c} on={colors.includes(c)} onClick={() => setColors((x) => (x.includes(c) ? x.filter((y) => y !== c) : [...x, c]))}><i className="dot" style={{ background: h }} />{l}</Chip>)}</div>
@@ -37,7 +38,7 @@ export function Commanders() {
         {s.error ? <Failed error={s.error} retry={s.retry} /> : !list ? <TileSkeletons /> : !list.length ? <Empty title="Nessun Commander trovato">Prova con il nome inglese o togli un colore.</Empty> : (
           <div className="grid" style={{ opacity: s.loading ? 0.6 : 1 }}>
             {list.map((c, i) => (
-              <Link key={c.name} href={`/commander/${encodeURIComponent(c.name)}`} className="tile" style={{ color: 'inherit' }}>
+              <Link key={c.name} href={`/competitivo/commander/${encodeURIComponent(c.name)}`} className="tile" style={{ color: 'inherit' }}>
                 <span className="hit">
                   <CardImage card={c.card} eager={i < 6} />
                   <span><span className="name ellipsis" style={{ display: 'block' }}>{c.name.split(' // ')[0]}</span><span className="small muted ellipsis" style={{ display: 'block' }}>{c.note}</span></span>

@@ -14,7 +14,7 @@ export function variantLabel(code: string): string {
 }
 
 export const FINISH_LABEL: Record<string, string> = { nonfoil: 'Normale', foil: 'Foil', etched: 'Etched' }
-export const isShiny = (code: string) => code === 'foil' || code === 'etched' || /^[HRM]/.test(code)
+export const isShiny = (code: string) => code === 'foil' || code === 'etched' || /^[HRM](\.|$)/.test(code) || (/ (rare|parallel)$|rare\b.*\(/i.test(code) && !/^(short|super short|normal)/i.test(code))
 
 export const RARITY_IT: Record<string, string> = {
   common: 'Comune', uncommon: 'Non comune', rare: 'Rara', mythic: 'Mitica', special: 'Speciale', bonus: 'Bonus',
@@ -23,6 +23,8 @@ export const RARITY_IT: Record<string, string> = {
   'ACE SPEC Rare': 'ASSO TATTICO', 'Secret Rare': 'Segreta', 'Holo Rare': 'Rara holo', 'Rare Holo': 'Rara holo', 'Holo Rare V': 'Rara holo V',
   'Holo Rare VMAX': 'Rara holo VMAX', 'Holo Rare VSTAR': 'Rara holo V-ASTRO', 'Shiny rare': 'Rara cromatica', 'Shiny Ultra Rare': 'Ultra rara cromatica',
   'Black White Rare': 'Rara bianco nero', 'Futuristic Rare': 'Rara futuristica', 'Radiant Rare': 'Rara lucente', 'Amazing Rare': 'Rara fantastica',
-  'Classic Collection': 'Collezione classica', Promo: 'Promo', None: 'Senza rarità',
+  'Classic Collection': 'Collezione classica', 'Super Rare': 'Super rara', 'Ultimate Rare': 'Ultimate rara', 'Ghost Rare': 'Ghost rara', 'Starlight Rare': 'Starlight rara', 'Short Print': 'Comune short print',
+  "Collector's Rare": "Collector's rara", 'Gold Rare': 'Gold rara', 'Prismatic Secret Rare': 'Segreta prismatica', 'Quarter Century Secret Rare': 'Segreta 25° anniversario', 'Platinum Secret Rare': 'Segreta platino',
+  Promo: 'Promo', None: 'Senza rarità',
 }
 export const rarityLabel = (r: string) => RARITY_IT[r] ?? r

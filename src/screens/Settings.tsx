@@ -12,6 +12,7 @@ import { LANGUAGE_LABEL, LANGUAGES } from '../domain/types'
 import { setSettings, useSettings } from '../ui/hooks'
 import { Segmented, Sheet, useToast } from '../ui/kit'
 import { CoefficientFields } from '../ui/valuation'
+import { loadYgo } from '../data/yugioh'
 import { ApiKeys } from './ApiKeys'
 
 function save(name: string, text: string, type: string) {
@@ -21,7 +22,7 @@ function save(name: string, text: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 2000)
 }
 
-/** Legge un export di Magicandian (entrambi i giochi) o una lista Magic di un'altra app. */
+/** Legge un export di Magicandian (tutti i giochi) o una lista Magic di un'altra app. */
 async function importText(text: string, onProgress: (s: number) => void) {
   const undo: (() => Promise<void>)[] = []
   const failed: string[] = []
@@ -31,11 +32,12 @@ async function importText(text: string, onProgress: (s: number) => void) {
     const rows = parseCsv(text)
     const pkm = rows.filter((r) => /^pk/.test(r['card id']))
     const cat = pkm.length ? await loadPokemon(pkm.some((r) => r['card id'].startsWith('pkj:'))) : null
+    const ygo = rows.some((r) => r['card id'].startsWith('ygo:')) ? await loadYgo() : null
     const mtg = rows.filter((r) => r['card id'].startsWith('mtg:'))
     const found = await collection(mtg.map((r): Identifier => ({ id: r['card id'].slice(4) })), onProgress)
     for (const r of rows) {
       const id = r['card id']
-      const card = id.startsWith('mtg:') ? found.get(id.slice(4)) : cat?.byId.get(id)
+      const card = id.startsWith('mtg:') ? found.get(id.slice(4)) : id.startsWith('ygo:') ? ygo?.byId.get(id) : cat?.byId.get(id)
       if (!card) {
         failed.push(r.name)
         continue
@@ -142,8 +144,8 @@ export function SettingsScreen() {
         </section>
         <section className="stack small muted">
           <h2 className="ct" style={{ margin: 0, color: 'var(--ink)' }}>Da dove vengono i dati</h2>
-          <p>Prezzi: Cardmarket e Scryfall. Catalogo Pokémon: TCGdex. Buste Magic: magic-sealed-data. Frequenze Pokémon: campioni TCGplayer. Commander: EDHREC e TopDeck.gg.</p>
-          <p>Magicandian è un progetto amatoriale, non affiliato né approvato da Wizards of the Coast, The Pokémon Company, Nintendo o dai servizi citati. Le immagini delle carte appartengono ai rispettivi proprietari.</p>
+          <p>Prezzi: Cardmarket e Scryfall. Catalogo Pokémon: TCGdex. Buste Magic: magic-sealed-data. Frequenze Pokémon: campioni TCGplayer. Commander: EDHREC e TopDeck.gg. Catalogo e immagini Yu-Gi-Oh!: <a href="https://ygoprodeck.com" target="_blank" rel="noreferrer">YGOPRODeck</a>. Formati, banned list e mazzi dei tornei Yu-Gi-Oh!: <a href="https://formatlibrary.com" target="_blank" rel="noreferrer">Format Library</a>.</p>
+          <p>Magicandian è un progetto amatoriale, non affiliato né approvato da Wizards of the Coast, The Pokémon Company, Nintendo, Konami o dai servizi citati. Le immagini delle carte appartengono ai rispettivi proprietari.</p>
         </section>
       </div>
       <Sheet open={paste} onClose={() => setPaste(false)} title="Incolla un elenco Magic" foot={<button className="btn primary" disabled={!text.trim() || busy !== null} onClick={() => run(text)}>{busy !== null ? 'Importo…' : 'Importa'}</button>}>
