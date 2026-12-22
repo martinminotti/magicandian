@@ -2,7 +2,7 @@
 import { getJson } from './http.mjs'
 
 const BASE = 'https://downloads.s3.cardmarket.com/productCatalog'
-export const GAME = { mtg: 1, pkm: 6 }
+export const GAME = { mtg: 1, ygo: 3, pkm: 6 }
 
 const cents = (v) => (typeof v === 'number' && v > 0 ? Math.round(v * 100) : 0)
 
@@ -53,6 +53,8 @@ export function kindOf(category, name) {
   if (/(booster box|booster display)$/i.test(name)) return 'display'
   return KINDS.find(([, re]) => re.test(category))?.[0] ?? 'other'
 }
+
+export const singles = async (game) => (await getJson(`${BASE}/productList/products_singles_${GAME[game]}.json`)).products
 
 export async function sealed(game, guide) {
   const raw = await getJson(`${BASE}/productList/products_nonsingles_${GAME[game]}.json`)

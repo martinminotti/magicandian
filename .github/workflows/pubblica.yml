@@ -5,6 +5,13 @@ on:
   schedule:
     - cron: '20 4 * * *' # dopo il listino notturno di Cardmarket
   workflow_dispatch:
+    inputs:
+      richieste:
+        description: Richieste massime a Format Library
+        default: '400'
+      immagini:
+        description: Immagini Yu-Gi-Oh da scaricare
+        default: '5000'
 permissions:
   contents: read
   pages: write
@@ -23,10 +30,21 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm test
+      - name: Riprende ciò che è già stato scaricato
+        uses: actions/cache@v4
+        with:
+          path: |
+            .cache/fl
+            .cache/ygo
+            .cache/ygo-img
+          key: fonti-${{ github.run_id }}
+          restore-keys: fonti-
       - name: Scarica prezzi, cataloghi, buste e mazzi
         run: npm run data
         env:
           TOPDECK_API_KEY: ${{ secrets.TOPDECK_API_KEY }}
+          FL_BUDGET: ${{ inputs.richieste || (github.event_name == 'schedule' && '400' || '60') }}
+          IMG_BUDGET: ${{ inputs.immagini || (github.event_name == 'schedule' && '4000' || '400') }}
       - run: npm run build
       - name: GitHub Pages è attivo?
         id: pages

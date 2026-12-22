@@ -4,7 +4,9 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { readCatalog, dexNames } from './tcgdex.mjs'
-import { priceGuide, pricesFor, sealed } from './cardmarket.mjs'
+import { formatLibrary } from './formatlibrary.mjs'
+import { buildYgo, loadImages, loadYgo } from './ygo.mjs'
+import { priceGuide, pricesFor, sealed, singles } from './cardmarket.mjs'
 import { buildBoosters } from './boosters.mjs'
 import { gameChangers, winningDecks } from './topdeck.mjs'
 import { getJson } from './http.mjs'
@@ -56,7 +58,7 @@ save('pokemon-ja.json', asia)
 save('dex.json', dexNames(pkm))
 
 const ids = (cat) => new Set(cat.cards.flatMap((c) => c[10].map((v) => v[1]).filter(Boolean)))
-const sealedOut = { at: null, mtg: [], pkm: [] }
+const sealedOut = { at: null, mtg: [], pkm: [], ygo: [] }
 
 if (OFFLINE) {
   save('prices.json', { at: null, p: {} })
@@ -76,6 +78,25 @@ if (OFFLINE) {
     console.log(game, items.length, 'sigillati', JSON.stringify(categories))
   }
 }
+
+// Yu-Gi-Oh: se una fonte manca, il resto dell'app esce lo stesso.
+await optional('Yu-Gi-Oh', async () => {
+  const cache = resolve('.cache/ygo')
+  const { raw, italian, sets } = await loadYgo(cache)
+  const guide = await priceGuide('ygo')
+  const catalog = buildYgo(raw, italian, sets, await singles('ygo'), guide)
+  const cm = new Set(catalog.cards.flatMap((c) => c[12].flatMap((p) => p[2].map((v) => v[1]).filter(Boolean))))
+  save('ygo-prices.json', { at: guide.at, p: pricesFor(guide, cm) })
+  const { items } = await sealed('ygo', guide)
+  sealedOut.ygo = items
+  console.log('ygo', items.length, 'sigillati')
+  const fl = await optional('Format Library', () => formatLibrary(resolve('.cache/fl'), Number(process.env.FL_BUDGET ?? 60), catalog.alias), null)
+  save('ygo-formats.json', fl?.index ?? { formats: [], banlists: {} })
+  mkdirSync(join(OUT, 'ygo'), { recursive: true })
+  for (const f of fl?.files ?? []) writeFileSync(join(OUT, 'ygo', `${f.slug}.json`), JSON.stringify(f.data))
+  const images = await optional('Immagini Yu-Gi-Oh', () => loadImages(raw, fl?.used ?? new Set(), resolve('.cache/ygo-img'), join(OUT, 'ygo-img'), Number(process.env.IMG_BUDGET ?? 0)), [])
+  save('ygo.json', { ...catalog, images })
+}, null)
 
 const byCm = new Map(pkm.sets.filter((s) => s.cm).map((s) => [s.cm, s.id]))
 for (const it of sealedOut.pkm) it.s = byCm.get(it.e)
